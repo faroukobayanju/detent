@@ -2,15 +2,24 @@
   "network": "testnet",
   "rpcUrl": "https://soroban-testnet.stellar.org",
   "xlmSacId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-  "vaultWasmHash": "",
-  "factoryId": "",
-  "demoVaultId": "",
-  "deployedAt": "",
+  "vaultWasmHash": "bfb3bfe6b62adb4dca1319b5c4e5aa7551345f5b15f2e56ee05847a171dfd3a2",
+  "factoryId": "CDXQHE2DARARI36ASKB7WNISNJ3CYPOYYDOG72G4W5OHA7E5W4EPKJ2I",
+  "demoVaultId": "CCY543PGULEQ62QZMQEIVZVLEJKJQCWCN52WJVH4Q2DWM67XPGKTOQKS",
+  "demoVendorAddress": "GABSGZFQHTPQSYHFMG4TFRK34T6IK5JUV4IUOKAIXJWOWXS6KQOD2O7W",
+  "demoOpsBotAddress": "GCGHKCFXSUNBKIBWLHJH6WFONAY2V5ATXLNZWXTZ3IYT5YU5BO2Y7GNJ",
+  "demoPqRootPrefixHex": "a3a15a559caa093a704f7a8ad84b3456d45b3ff23c089a1e4253d3d469e749c0",
+  "deployedAt": "2026-12-16T22:05:55.881Z",
   "verifiedProofs": {
-    "muxedDepositTx": "",
-    "delegatedPayoutTx": "",
-    "overLimitRejection": "",
-    "mlDsaFreezeTx": "",
-    "mlDsaSweepTx": ""
+    "factoryDeployVaultTx": "d2beb245c0f6db8ee462ea3dc956fc9321f4e20a6ae70376a9205c403a48560d",
+    "muxedDepositTx": "456eb714d3f82666d42f9623bea612c1ee39f1e8d67fbeea95eec6d6d5bffbd8",
+    "muxedDepositVirtualIban": "WCY543PGULEQ62QZMQEIVZVLEJKJQCWCN52WJVH4Q2DWM67XPGKTOAAAAAAAAAAECJLUU",
+    "secondMuxedDepositTx": "b6df838893aa9521b2305f31ac6a480487f5d7354469e990abae63085059b50b",
+    "delegatedPayoutTx": "72261707f01780ae65b2a90f626043dd9b7ed25f739648c4ab0573eb30090133",
+    "overLimitRejection": "PerTxLimitExceeded (#11): Transaction transfer total exceeds delegate per-tx limit.",
+    "unauthorizedRecipientRejection": "RecipientNotAllowed (#9): Recipient address is not on this delegate's allowlist.",
+    "adminEscalationRejection": "SelfCallRequiresMaster (#14): Vault administration requires ML-DSA-65 post-quantum master auth.",
+    "mlDsaFreezeTx": "6f063fa6fe7eaf302be5d4b3d57aa5e13022c5c9c6006e1ef1eae5800e07f4e7",
+    "mlDsaSweepTx": "92af94e716836f613f4841edbae7119aa6e54dc0e87fad59141bbab27c205586",
+    "mlDsaUnfreezeTx": "435a7fe55d0187febf5558d2e47952fb260dc6c10803d29664763db450852109"
   }
 }

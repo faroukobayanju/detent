@@ -191,18 +191,21 @@ export async function signVaultAuthEntryDelegate(
   return { entry: signed, payload: capturedPayload };
 }
 
+export function decodeVaultErrorCode(code: number): DecodedVaultError {
+  const found = VAULT_ERROR_CATALOG[code];
+  if (!found) {
+    return { code, name: `ContractError#${code}`, message: `BellVault contract error #${code}` };
+  }
+  return { code, ...found };
+}
+
 /**
  * Extracts and decodes BellVault `Error(Contract, #N)` codes from Soroban simulation or tx error strings.
  */
 export function decodeVaultError(errorMessage: string): DecodedVaultError | null {
   const match = errorMessage.match(/Error\(Contract,\s*#(\d+)\)/);
   if (!match) return null;
-  const code = Number(match[1]);
-  const found = VAULT_ERROR_CATALOG[code];
-  if (!found) {
-    return { code, name: `ContractError#${code}`, message: errorMessage };
-  }
-  return { code, ...found };
+  return decodeVaultErrorCode(Number(match[1]));
 }
 
 export function toHex(bytes: Uint8Array): string {

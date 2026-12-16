@@ -15,6 +15,7 @@ import {
 } from "@stellar/stellar-sdk";
 import {
   decodeVaultError,
+  decodeVaultErrorCode,
   signVaultAuthEntryDelegate,
   signVaultAuthEntryMaster,
 } from "./crypto.js";
@@ -66,6 +67,62 @@ export interface SubmittedTxResult {
   returnValue?: unknown;
   mlDsaSignature?: Uint8Array;
   authPayload?: Uint8Array;
+}
+
+function extractContractErrorFromScVal(val: unknown): number | null {
+  if (!val || typeof val !== "object") return null;
+  const obj = val as Record<string, unknown>;
+  if (obj.type === "scvError" && obj.error && typeof obj.error === "object") {
+    const errObj = obj.error as Record<string, unknown>;
+    if (errObj.type === "sceContract" && typeof errObj.contractCode === "number") {
+      return errObj.contractCode;
+    }
+  }
+  if (obj.type === "scvVec" && Array.isArray(obj.vec)) {
+    for (const item of obj.vec) {
+      const hit = extractContractErrorFromScVal(item);
+      if (hit !== null) return hit;
+    }
+  }
+  if (obj.type === "scvMap" && Array.isArray(obj.map)) {
+    for (const entry of obj.map as Array<Record<string, unknown>>) {
+      const hit = extractContractErrorFromScVal(entry.val);
+      if (hit !== null) return hit;
+    }
+  }
+  return null;
+}
+
+function formatSimulationError(sim: StellarRpc.Api.SimulateTransactionResponse): string {
+  const errMsg = StellarRpc.Api.isSimulationError(sim) ? sim.error : "Simulation failed";
+  const fromMsg = decodeVaultError(errMsg);
+  if (fromMsg) {
+    return `${fromMsg.name} (#${fromMsg.code}): ${fromMsg.message}`;
+  }
+  // Soroban wraps custom account __check_auth contract errors as outer Error(Auth, InvalidAction)
+  // while emitting the exact VaultError code inside simulation diagnostic events.
+  const events = (sim as unknown as { events?: xdr.DiagnosticEvent[] }).events ?? [];
+  for (const diag of events) {
+    try {
+      const body = (diag as unknown as { event?: { body?: { v0?: { data?: unknown; topics?: unknown[] } } } })
+        .event?.body?.v0;
+      const hitData = extractContractErrorFromScVal(body?.data);
+      if (hitData !== null) {
+        const d = decodeVaultErrorCode(hitData);
+        return `${d.name} (#${d.code}): ${d.message}`;
+      }
+      for (const t of body?.topics ?? []) {
+        const hitTopic = extractContractErrorFromScVal(t);
+        if (hitTopic !== null) {
+          const d = decodeVaultErrorCode(hitTopic);
+          return `${d.name} (#${d.code}): ${d.message}`;
+        }
+      }
+    } catch {
+      // ignore non-standard event structures
+    }
+  }
+  return errMsg;
 }
 
 const READONLY_DUMMY_PUBLIC = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -297,11 +354,7 @@ export class BellVaultClient {
 
     const firstSim = await this.server.simulateTransaction(baseTx);
     if (!StellarRpc.Api.isSimulationSuccess(firstSim)) {
-      const errMsg = StellarRpc.Api.isSimulationError(firstSim)
-        ? firstSim.error
-        : "Simulation failed";
-      const decoded = decodeVaultError(errMsg);
-      throw new Error(decoded ? `${decoded.name} (#${decoded.code}): ${decoded.message}` : errMsg);
+      throw new Error(formatSimulationError(firstSim));
     }
 
     const latest = await this.server.getLatestLedger();
@@ -360,11 +413,7 @@ export class BellVaultClient {
 
     const finalSim = await this.server.simulateTransaction(txWithAuth);
     if (!StellarRpc.Api.isSimulationSuccess(finalSim)) {
-      const errMsg = StellarRpc.Api.isSimulationError(finalSim)
-        ? finalSim.error
-        : "Post-auth simulation failed";
-      const decoded = decodeVaultError(errMsg);
-      throw new Error(decoded ? `${decoded.name} (#${decoded.code}): ${decoded.message}` : errMsg);
+      throw new Error(formatSimulationError(finalSim));
     }
 
     const assembled = StellarRpc.assembleTransaction(txWithAuth, finalSim).build();
