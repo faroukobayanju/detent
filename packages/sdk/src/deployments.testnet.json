@@ -1,0 +1,16 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "xlmSacId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "vaultWasmHash": "",
+  "factoryId": "",
+  "demoVaultId": "",
+  "deployedAt": "",
+  "verifiedProofs": {
+    "muxedDepositTx": "",
+    "delegatedPayoutTx": "",
+    "overLimitRejection": "",
+    "mlDsaFreezeTx": "",
+    "mlDsaSweepTx": ""
+  }
+}

@@ -26,9 +26,18 @@ pub enum VaultSignature {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DelegateCredential {
+    /// Direct Ed25519 public key (32 bytes) verified via `DelegateEd25519`.
+    Ed25519(BytesN<32>),
+    /// Protocol 27 CAP-71 delegated signer verified via `env.custom_account().delegate_auth`.
+    Cap71,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DelegatePolicy {
     pub signer: Address,
-    pub public_key: BytesN<32>,
+    pub credential: DelegateCredential,
     pub label: String,
     pub token: Address,
     pub per_tx_limit: i128,

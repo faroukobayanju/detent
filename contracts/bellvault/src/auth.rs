@@ -37,7 +37,13 @@ pub fn verify_auth(
             }
             let policy = storage::get_delegate(env, &sig_data.signer)
                 .ok_or(VaultError::DelegateNotFound)?;
-            if sig_data.public_key != policy.public_key {
+            let expected_pk = match &policy.credential {
+                crate::types::DelegateCredential::Ed25519(pk) => pk,
+                crate::types::DelegateCredential::Cap71 => {
+                    return Err(VaultError::InvalidDelegateKey)
+                }
+            };
+            if &sig_data.public_key != expected_pk {
                 return Err(VaultError::InvalidDelegateKey);
             }
             env.crypto()
@@ -51,6 +57,9 @@ pub fn verify_auth(
             }
             let policy =
                 storage::get_delegate(env, &signer).ok_or(VaultError::DelegateNotFound)?;
+            if !matches!(policy.credential, crate::types::DelegateCredential::Cap71) {
+                return Err(VaultError::InvalidDelegateKey);
+            }
             let delegated_signers = env.custom_account().get_delegated_signers();
             if !delegated_signers.contains(&signer) {
                 return Err(VaultError::UnauthorizedContext);
@@ -74,5 +83,6 @@ fn apply_delegate_policy(
     let vault_addr = env.current_contract_address();
     let next_window = evaluate_delegate_batch(env, policy, window, now, &vault_addr, auth_contexts)?;
     storage::set_spend_window(env, signer, &next_window);
+    storage::extend_delegate_ttl(env, signer);
     Ok(())
 }

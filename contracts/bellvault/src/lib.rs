@@ -20,7 +20,10 @@ use soroban_sdk::{
 
 use crate::{
     errors::VaultError,
-    types::{DelegatePolicy, PocketConfig, SpendWindow, VaultSignature, ML_DSA_65_PK_LEN},
+    types::{
+        DelegateCredential, DelegatePolicy, PocketConfig, SpendWindow, VaultSignature,
+        ML_DSA_65_PK_LEN,
+    },
 };
 
 #[contract]
@@ -73,7 +76,7 @@ impl BellVault {
         Ok(())
     }
 
-    /// Registers or updates a delegated signer policy (per-tx cap, rolling 24h cap, recipient allowlist).
+    /// Registers or updates an Ed25519 delegated signer policy (per-tx cap, rolling 24h cap, recipient allowlist).
     #[allow(clippy::too_many_arguments)]
     pub fn set_delegate(
         env: Env,
@@ -92,7 +95,38 @@ impl BellVault {
         }
         let policy = DelegatePolicy {
             signer,
-            public_key,
+            credential: DelegateCredential::Ed25519(public_key),
+            label,
+            token,
+            per_tx_limit,
+            daily_limit,
+            allowed_recipients,
+            expires_at,
+            revoked: false,
+        };
+        storage::set_delegate(&env, &policy);
+        Ok(())
+    }
+
+    /// Registers or updates a Protocol 27 CAP-71 delegated signer (smart contract or classic account).
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_cap71_delegate(
+        env: Env,
+        signer: Address,
+        label: String,
+        token: Address,
+        per_tx_limit: i128,
+        daily_limit: i128,
+        allowed_recipients: Vec<Address>,
+        expires_at: u64,
+    ) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        if per_tx_limit <= 0 || daily_limit <= 0 || per_tx_limit > daily_limit {
+            return Err(VaultError::InvalidAmount);
+        }
+        let policy = DelegatePolicy {
+            signer,
+            credential: DelegateCredential::Cap71,
             label,
             token,
             per_tx_limit,

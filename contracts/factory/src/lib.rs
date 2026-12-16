@@ -11,6 +11,7 @@ use soroban_sdk::{
 const TTL_THRESHOLD: u32 = 17_280;
 const TTL_EXTEND_TO: u32 = 518_400;
 const ML_DSA_65_PK_LEN: u32 = 1952;
+const MAX_LIST_VAULTS: u32 = 50;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -24,7 +25,8 @@ pub enum FactoryError {
 enum DataKey {
     Admin,
     VaultWasmHash,
-    Vaults,
+    VaultCount,
+    VaultByIndex(u32),
 }
 
 #[contractevent]
@@ -44,8 +46,7 @@ impl BellVaultFactory {
         env.storage()
             .instance()
             .set(&DataKey::VaultWasmHash, &vault_wasm_hash);
-        let empty: Vec<Address> = Vec::new(&env);
-        env.storage().instance().set(&DataKey::Vaults, &empty);
+        env.storage().instance().set(&DataKey::VaultCount, &0u32);
         extend_instance(&env);
     }
 
@@ -67,6 +68,13 @@ impl BellVaultFactory {
             .expect("factory uninitialized")
     }
 
+    pub fn vault_count(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::VaultCount)
+            .unwrap_or(0)
+    }
+
     pub fn update_wasm_hash(env: Env, new_hash: BytesN<32>) {
         let admin = Self::admin(env.clone());
         admin.require_auth();
@@ -77,6 +85,8 @@ impl BellVaultFactory {
     }
 
     /// Deterministically deploys and initializes a new quantum-safe BellVault with an ML-DSA-65 root key.
+    /// Binds `salt` to `ml_dsa_pub_key` via SHA-256 to prevent front-running precomputed vault addresses,
+    /// and stores indexed vault entries in persistent storage to avoid unbounded instance storage growth.
     pub fn deploy_vault(
         env: Env,
         salt: BytesN<32>,
@@ -86,33 +96,54 @@ impl BellVaultFactory {
             return Err(FactoryError::InvalidPqKeyLength);
         }
         let wasm_hash = Self::vault_wasm_hash(env.clone());
+
+        let mut salt_preimage = Bytes::from_slice(&env, &salt.to_array());
+        salt_preimage.append(&ml_dsa_pub_key);
+        let bound_salt: BytesN<32> = env.crypto().sha256(&salt_preimage).into();
+
         let vault = env
             .deployer()
-            .with_current_contract(salt.clone())
+            .with_current_contract(bound_salt.clone())
             .deploy_contract(
                 soroban_sdk::ContractExecutable::Wasm(wasm_hash),
                 (ml_dsa_pub_key,),
             );
 
-        let mut vaults = Self::list_vaults(env.clone());
-        vaults.push_back(vault.clone());
-        env.storage().instance().set(&DataKey::Vaults, &vaults);
+        let idx = Self::vault_count(env.clone());
+        let entry_key = DataKey::VaultByIndex(idx);
+        env.storage().persistent().set(&entry_key, &vault);
+        env.storage()
+            .persistent()
+            .extend_ttl(&entry_key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage()
+            .instance()
+            .set(&DataKey::VaultCount, &(idx + 1));
         extend_instance(&env);
 
         VaultDeployed {
             vault: vault.clone(),
-            salt,
+            salt: bound_salt,
         }
         .publish(&env);
 
         Ok(vault)
     }
 
+    /// Returns up to the most recent 50 deployed vaults (bounded read, DoS-safe).
     pub fn list_vaults(env: Env) -> Vec<Address> {
-        env.storage()
-            .instance()
-            .get(&DataKey::Vaults)
-            .unwrap_or_else(|| Vec::new(&env))
+        let count = Self::vault_count(env.clone());
+        let start = count.saturating_sub(MAX_LIST_VAULTS);
+        let mut out = Vec::new(&env);
+        for i in start..count {
+            if let Some(addr) = env
+                .storage()
+                .persistent()
+                .get::<DataKey, Address>(&DataKey::VaultByIndex(i))
+            {
+                out.push_back(addr);
+            }
+        }
+        out
     }
 }
 

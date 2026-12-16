@@ -72,6 +72,13 @@ pub fn get_delegate(env: &Env, signer: &Address) -> Option<DelegatePolicy> {
     env.storage().persistent().get(&key)
 }
 
+pub fn extend_delegate_ttl(env: &Env, signer: &Address) {
+    let key = DataKey::Delegate(signer.clone());
+    if env.storage().persistent().has(&key) {
+        extend_persistent(env, &key);
+    }
+}
+
 pub fn get_delegate_addresses(env: &Env) -> Vec<Address> {
     env.storage()
         .instance()

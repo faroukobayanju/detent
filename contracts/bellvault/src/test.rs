@@ -687,3 +687,49 @@ fn test_sac_muxed_w_address_deposit_credits_vault_balance() {
     );
     assert_eq!(bad, Err(Ok(VaultError::InvalidAmount)));
 }
+
+#[test]
+fn test_cap71_delegate_rejects_ed25519_cross_mode_bypass() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+
+    let token = Address::generate(&env);
+    let cap71_signer = Address::generate(&env);
+    let vendor = Address::generate(&env);
+
+    client.set_cap71_delegate(
+        &cap71_signer,
+        &String::from_str(&env, "CAP-71 Smart Sub-Account"),
+        &token,
+        &100_0000000,
+        &300_0000000,
+        &vec![&env, vendor.clone()],
+        &0,
+    );
+
+    // Attempting to authenticate a CAP-71 delegate via DelegateEd25519 must fail with InvalidDelegateKey
+    let attacker_sk = SigningKey::from_bytes(&[77u8; 32]);
+    let payload = [0x21u8; 32];
+    let bad_ed25519 = sign_delegate_ed25519(&env, &attacker_sk, &cap71_signer, &payload);
+    let ctx = make_transfer_context(&env, &token, &vault_id, &vendor, 10_0000000);
+
+    let res = env.try_invoke_contract_check_auth::<VaultError>(
+        &vault_id,
+        &BytesN::from_array(&env, &payload),
+        bad_ed25519,
+        &vec![&env, ctx],
+    );
+    assert_eq!(res, Err(Ok(VaultError::InvalidDelegateKey)));
+
+    // Calling DelegateCap71 without an attached CAP-71 delegated signer traps inside host get_delegated_signers
+    let cap71_sig: Val = VaultSignature::DelegateCap71(cap71_signer.clone()).into_val(&env);
+    let ctx2 = make_transfer_context(&env, &token, &vault_id, &vendor, 10_0000000);
+    let res2 = env.try_invoke_contract_check_auth::<VaultError>(
+        &vault_id,
+        &BytesN::from_array(&env, &payload),
+        cap71_sig,
+        &vec![&env, ctx2],
+    );
+    assert!(res2.is_err());
+}
