@@ -1,0 +1,12 @@
+node_modules/
+target/
+.next/
+dist/
+.env
+.env.local
+.env.*.local
+.superpowers/
+.gstack/
+test_snapshots/
+.DS_Store
+*.log
