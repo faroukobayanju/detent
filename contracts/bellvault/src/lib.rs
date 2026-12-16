@@ -1,0 +1,204 @@
+#![no_std]
+
+pub mod auth;
+pub mod errors;
+pub mod policy;
+pub mod storage;
+pub mod types;
+
+#[cfg(test)]
+mod test_vectors;
+#[cfg(test)]
+mod test;
+
+use soroban_sdk::{
+    auth::{Context, CustomAccountInterface},
+    contract, contractimpl,
+    crypto::Hash,
+    Address, Bytes, BytesN, Env, String, Vec,
+};
+
+use crate::{
+    errors::VaultError,
+    types::{DelegatePolicy, PocketConfig, SpendWindow, VaultSignature, ML_DSA_65_PK_LEN},
+};
+
+#[contract]
+pub struct BellVault;
+
+#[contractimpl]
+impl BellVault {
+    /// Initializes a BellVault with a NIST FIPS 204 ML-DSA-65 public key (1,952 bytes).
+    pub fn __constructor(env: Env, ml_dsa_pub_key: Bytes) -> Result<(), VaultError> {
+        if ml_dsa_pub_key.len() != ML_DSA_65_PK_LEN {
+            return Err(VaultError::InvalidPqKeyLength);
+        }
+        let pk: BytesN<1952> = ml_dsa_pub_key
+            .try_into()
+            .map_err(|_| VaultError::InvalidPqKeyLength)?;
+        storage::set_pq_root(&env, &pk);
+        storage::set_frozen(&env, false);
+        Ok(())
+    }
+
+    pub fn version(_env: Env) -> u32 {
+        1
+    }
+
+    pub fn get_pq_root(env: Env) -> Bytes {
+        let pk = storage::get_pq_root(&env);
+        Bytes::from_slice(&env, &pk.to_array())
+    }
+
+    pub fn is_frozen(env: Env) -> bool {
+        storage::is_frozen(&env)
+    }
+
+    /// Emergency freeze / unfreeze kill-switch. Requires MasterMlDsa65 auth via `__check_auth`.
+    pub fn set_frozen(env: Env, frozen: bool) {
+        env.current_contract_address().require_auth();
+        storage::set_frozen(&env, frozen);
+    }
+
+    /// Rotates the post-quantum ML-DSA-65 root key while preserving the vault's `C...` and all `W...` addresses.
+    pub fn rotate_pq_root(env: Env, new_ml_dsa_pub_key: Bytes) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        if new_ml_dsa_pub_key.len() != ML_DSA_65_PK_LEN {
+            return Err(VaultError::InvalidPqKeyLength);
+        }
+        let pk: BytesN<1952> = new_ml_dsa_pub_key
+            .try_into()
+            .map_err(|_| VaultError::InvalidPqKeyLength)?;
+        storage::set_pq_root(&env, &pk);
+        Ok(())
+    }
+
+    /// Registers or updates a delegated signer policy (per-tx cap, rolling 24h cap, recipient allowlist).
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_delegate(
+        env: Env,
+        signer: Address,
+        public_key: BytesN<32>,
+        label: String,
+        token: Address,
+        per_tx_limit: i128,
+        daily_limit: i128,
+        allowed_recipients: Vec<Address>,
+        expires_at: u64,
+    ) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        if per_tx_limit <= 0 || daily_limit <= 0 || per_tx_limit > daily_limit {
+            return Err(VaultError::InvalidAmount);
+        }
+        let policy = DelegatePolicy {
+            signer,
+            public_key,
+            label,
+            token,
+            per_tx_limit,
+            daily_limit,
+            allowed_recipients,
+            expires_at,
+            revoked: false,
+        };
+        storage::set_delegate(&env, &policy);
+        Ok(())
+    }
+
+    pub fn revoke_delegate(env: Env, signer: Address) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        let mut policy = storage::get_delegate(&env, &signer).ok_or(VaultError::DelegateNotFound)?;
+        policy.revoked = true;
+        storage::set_delegate(&env, &policy);
+        Ok(())
+    }
+
+    pub fn get_delegate(env: Env, signer: Address) -> Option<DelegatePolicy> {
+        storage::get_delegate(&env, &signer)
+    }
+
+    pub fn list_delegates(env: Env) -> Vec<DelegatePolicy> {
+        let addrs = storage::get_delegate_addresses(&env);
+        let mut out = Vec::new(&env);
+        for addr in addrs.iter() {
+            if let Some(policy) = storage::get_delegate(&env, &addr) {
+                out.push_back(policy);
+            }
+        }
+        out
+    }
+
+    pub fn get_spend_window(env: Env, signer: Address) -> SpendWindow {
+        storage::get_spend_window(&env, &signer)
+    }
+
+    /// Registers virtual pocket / invoice metadata for a deterministic `W...` muxed ID.
+    pub fn register_pocket(
+        env: Env,
+        id: u64,
+        label: String,
+        token: Address,
+        expected_amount: i128,
+        assigned_delegate: Option<Address>,
+    ) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        if expected_amount < 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        let pocket = PocketConfig {
+            id,
+            label,
+            token,
+            expected_amount,
+            assigned_delegate,
+            created_at: env.ledger().timestamp(),
+        };
+        storage::set_pocket(&env, &pocket);
+        Ok(())
+    }
+
+    pub fn remove_pocket(env: Env, id: u64) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        if !storage::remove_pocket(&env, id) {
+            return Err(VaultError::PocketNotFound);
+        }
+        Ok(())
+    }
+
+    pub fn get_pocket(env: Env, id: u64) -> Option<PocketConfig> {
+        storage::get_pocket(&env, id)
+    }
+
+    pub fn list_pockets(env: Env) -> Vec<PocketConfig> {
+        let ids = storage::get_pocket_ids(&env);
+        let mut out = Vec::new(&env);
+        for id in ids.iter() {
+            if let Some(pocket) = storage::get_pocket(&env, id) {
+                out.push_back(pocket);
+            }
+        }
+        out
+    }
+
+    /// Upgrades contract WASM. Requires MasterMlDsa65 auth via `__check_auth`.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
+        env.current_contract_address().require_auth();
+        env.deployer()
+            .update_current_contract(soroban_sdk::ContractExecutable::Wasm(new_wasm_hash));
+    }
+}
+
+#[contractimpl]
+impl CustomAccountInterface for BellVault {
+    type Signature = VaultSignature;
+    type Error = VaultError;
+
+    fn __check_auth(
+        env: Env,
+        signature_payload: Hash<32>,
+        signatures: Self::Signature,
+        auth_contexts: Vec<Context>,
+    ) -> Result<(), Self::Error> {
+        auth::verify_auth(&env, signature_payload, signatures, auth_contexts)
+    }
+}
