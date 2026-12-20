@@ -28,6 +28,7 @@ import {
   fetchMuxedDeposits,
   fundWithFriendbot,
   generateMlDsa65Keypair,
+  generateMlDsa87Keypair,
   serializeGroth16Vk,
   testnetDeployments,
   type SnarkjsVk,
@@ -58,11 +59,11 @@ async function main() {
     throw new Error("No factoryId found in deployments.testnet.json — run `pnpm deploy:testnet` first.");
   }
 
-  console.log("=== BellVault v2 Live Protocol 30/27/25 Testnet Verifier ===");
+  console.log("=== Detent (BellVault v3) Live Protocol 30/27/25 Testnet Verifier ===");
   console.log("Factory   :", testnetDeployments.factoryId);
   console.log("Demo Vault:", testnetDeployments.demoVaultId);
 
-  // Confirm the pre-seeded demo vault is live, v2, healthy, and UN-tripped
+  // Confirm the pre-seeded demo vault is live, v3, healthy, and UN-tripped
   const demoClient = new BellVaultClient(testnetDeployments.demoVaultId, TESTNET_RPC_URL);
   const [ver, pockets, delegates, bal, blindPolicy, canary, qEmergency] = await Promise.all([
     demoClient.version(),
@@ -75,10 +76,10 @@ async function main() {
   ]);
   console.log(
     `Demo Vault live check: v${ver}, pockets=${pockets.length}, delegates=${delegates.length}, ` +
-      `blindPolicy.enabled=${blindPolicy?.enabled}, canary.tripped=${canary?.tripped}, ` +
-      `isQuantumEmergency=${qEmergency}, balance=${Number(bal) / 1e7} XLM\n`,
+      `blindPolicy.enabled=${blindPolicy?.enabled}, blindPolicy.dailyLimit=${Number(blindPolicy?.dailyLimit ?? 0n) / 1e7} XLM, ` +
+      `canary.tripped=${canary?.tripped}, isQuantumEmergency=${qEmergency}, balance=${Number(bal) / 1e7} XLM\n`,
   );
-  if (ver !== 2) throw new Error(`Expected demo vault v2, got v${ver}`);
+  if (ver !== 3) throw new Error(`Expected demo vault v3, got v${ver}`);
   if (pockets.length !== 3) throw new Error(`Expected 3 pockets, got ${pockets.length}`);
   if (delegates.length !== 1) throw new Error(`Expected 1 delegate, got ${delegates.length}`);
   if (!blindPolicy?.enabled) throw new Error("Expected demo vault blindPolicy.enabled === true");
@@ -141,6 +142,7 @@ async function main() {
     policyRoot: blindTree.policyRootBytes32,
     vk: serializedVk,
     enabled: true,
+    dailyLimit: 25_0000000n,
   });
 
   const canaryCfgRes = await vault.configureQuantumCanary(payer, pqMaster.secretKey, {
@@ -203,6 +205,18 @@ async function main() {
     zkeyUrl: ZK_ZKEY,
   });
   console.log(`   PASS: ZK Blind Policy payout succeeded (tx=${zkOk.hash}, proveTime=${zkOk.proveTimeMs}ms)`);
+
+  await expectFail("ZK rolling 24h daily cap (15+15 > 25 XLM)", "DailyLimitExceeded", () =>
+    vault.executeZkBlindPayout(payer, {
+      tokenContractId: TESTNET_XLM_SAC,
+      recipient: vendor.publicKey(),
+      amount: 15_0000000n,
+      tree: blindTree,
+      ruleIndex: 0,
+      wasmUrl: ZK_WASM,
+      zkeyUrl: ZK_ZKEY,
+    }),
+  );
 
   await expectFail("tampered Groth16 proof", "InvalidZkProof", async () => {
     const server = new StellarRpc.Server(TESTNET_RPC_URL);
@@ -342,12 +356,19 @@ async function main() {
     }),
   );
 
-  // Flow 6: CAP-87 3,309B FIPS 204 ML-DSA-65 Post-Quantum Survival Sweep
-  console.log("Flow 6 [CAP-87 ML-DSA-65]: Executing 20 XLM post-quantum survival sweep in Q-Day PQ-ONLY mode...");
+  // Flow 6: CAP-87 ML-DSA-65 survival sweep + live rotation to CNSA 2.0 ML-DSA-87 (4,627B sig)
+  console.log("Flow 6 [CAP-87 ML-DSA-65 -> ML-DSA-87]: Survival sweep + live CNSA 2.0 rotation in Q-Day PQ-ONLY mode...");
   const sweep = await vault.executeMasterSweep(payer, pqMaster.secretKey, TESTNET_XLM_SAC, payer.publicKey(), 20_0000000n);
-  console.log(`   PASS: Survival sweep succeeded (${sweep.mlDsaSignature?.length}B sig, tx=${sweep.hash})`);
+  console.log(`   PASS: ML-DSA-65 sweep succeeded (${sweep.mlDsaSignature?.length}B sig, tx=${sweep.hash})`);
 
-  console.log("\n✅ ALL 6 PROTOCOL 30 / 27 / 25 LIVE TESTNET CHECKS PASSED!");
+  const pq87 = generateMlDsa87Keypair();
+  const rot87 = await vault.rotatePqRoot(payer, pqMaster.secretKey, pq87.publicKey);
+  const sweep87 = await vault.executeMasterSweep(payer, pq87.secretKey, TESTNET_XLM_SAC, payer.publicKey(), 5_0000000n);
+  const lvl = await vault.getPqLevel();
+  if (lvl !== 87) throw new Error(`Expected pqLevel=87 after rotation, got ${lvl}`);
+  console.log(`   PASS: CNSA 2.0 ML-DSA-87 rotation (${rot87.hash}) + ${sweep87.mlDsaSignature?.length}B sweep (${sweep87.hash})`);
+
+  console.log("\n✅ ALL 6 PROTOCOL 30 / 27 / 25 LIVE TESTNET CHECKS + CNSA 2.0 ML-DSA-87 & ZK DAILY CAP PASSED!");
   process.exit(0);
 }
 

@@ -4,14 +4,21 @@ import {
   ML_DSA_65_PUBLIC_KEY_BYTES,
   ML_DSA_65_SECRET_KEY_BYTES,
   ML_DSA_65_SIGNATURE_BYTES,
+  ML_DSA_87_PUBLIC_KEY_BYTES,
+  ML_DSA_87_SECRET_KEY_BYTES,
+  ML_DSA_87_SIGNATURE_BYTES,
   ML_DSA_CONTEXT,
   decodeVaultError,
   encodeDelegateCap71ScVal,
   encodeDelegateEd25519ScVal,
   encodeMasterMlDsa65ScVal,
+  encodeMasterMlDsa87ScVal,
   generateMlDsa65Keypair,
+  generateMlDsa87Keypair,
   signMlDsa65Payload,
+  signMlDsa87Payload,
   verifyMlDsa65Payload,
+  verifyMlDsa87Payload,
 } from "../crypto.js";
 
 describe("CAP-87 ML-DSA-65 & BellVault ScVal crypto", () => {
@@ -60,5 +67,20 @@ describe("CAP-87 ML-DSA-65 & BellVault ScVal crypto", () => {
     expect(decodeVaultError("HostError: Error(Contract, #11)")?.name).toBe("PerTxLimitExceeded");
     expect(decodeVaultError("HostError: Error(Contract, #14)")?.name).toBe("SelfCallRequiresMaster");
     expect(decodeVaultError("unrelated error")).toBeNull();
+  });
+
+  it("generates CNSA 2.0 FIPS 204 ML-DSA-87 keypair, signs/verifies, and encodes MasterMlDsa87", () => {
+    const kp = generateMlDsa87Keypair(new Uint8Array(32).fill(0x87));
+    expect(kp.publicKey.length).toBe(ML_DSA_87_PUBLIC_KEY_BYTES);
+    expect(kp.secretKey.length).toBe(ML_DSA_87_SECRET_KEY_BYTES);
+
+    const payload = new Uint8Array(32).fill(0x42);
+    const sig = signMlDsa87Payload(payload, kp.secretKey);
+    expect(sig.length).toBe(ML_DSA_87_SIGNATURE_BYTES);
+    expect(verifyMlDsa87Payload(payload, sig, kp.publicKey)).toBe(true);
+
+    const encoded = scValToNative(encodeMasterMlDsa87ScVal(sig));
+    expect(encoded[0]).toBe("MasterMlDsa87");
+    expect(encoded[1].length).toBe(4627);
   });
 });

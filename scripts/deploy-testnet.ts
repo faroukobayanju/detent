@@ -15,6 +15,7 @@ import {
   fetchMuxedDeposits,
   fundWithFriendbot,
   generateMlDsa65Keypair,
+  generateMlDsa87Keypair,
   serializeGroth16Vk,
   toHex,
   type SnarkjsVk,
@@ -43,7 +44,7 @@ function randomFieldSalt(): bigint {
 }
 
 async function main() {
-  console.log("=== BellVault v2 Protocol 30/27/25 Testnet Deployment ===\n");
+  console.log("=== Detent (BellVault v3) Protocol 30/27/25 Testnet Deployment ===\n");
 
   if (!fs.existsSync(VAULT_WASM) || !fs.existsSync(FACTORY_WASM)) {
     console.log("Building Soroban WASMs...");
@@ -116,8 +117,8 @@ async function main() {
 
   const factoryClient = new BellVaultFactoryClient(factoryId, TESTNET_RPC_URL);
   const factoryVersion = await factoryClient.version();
-  if (factoryVersion !== 2) {
-    throw new Error(`Expected factory version 2, got ${factoryVersion}`);
+  if (factoryVersion !== 3) {
+    throw new Error(`Expected factory version 3, got ${factoryVersion}`);
   }
   console.log("  factory version:", factoryVersion);
 
@@ -134,7 +135,7 @@ async function main() {
     vaultClient.version(),
     vaultClient.getFactory(),
   ]);
-  if (vaultVersion !== 2 || vaultFactory !== factoryId) {
+  if (vaultVersion !== 3 || vaultFactory !== factoryId) {
     throw new Error(`Unexpected vault state: version=${vaultVersion}, factory=${vaultFactory}`);
   }
   console.log(`  vault check: v${vaultVersion}, factory=${vaultFactory}`);
@@ -193,6 +194,7 @@ async function main() {
     policyRoot: blindTree.policyRootBytes32,
     vk: serializedVk,
     enabled: true,
+    dailyLimit: 100_0000000n,
   });
   console.log("  policyRootHex  :", toHex(blindTree.policyRootBytes32));
   console.log("  setBlindPolicy :", setBlindRes.hash);
@@ -372,6 +374,7 @@ async function main() {
     policyRoot: blindTree.policyRootBytes32,
     vk: serializedVk,
     enabled: true,
+    dailyLimit: 100_0000000n,
   });
   await ephVault.configureQuantumCanary(deployer, ephPqMaster.secretKey, {
     canaryPk: ephCanaryPk,
@@ -438,6 +441,20 @@ async function main() {
     `  qDayMlDsaSurvivalSweepTx: ${survivalSweepRes.hash} (sig=${survivalSweepRes.mlDsaSignature?.length}B)`,
   );
 
+  // Rotate ephemeral vault root from ML-DSA-65 -> CNSA 2.0 ML-DSA-87 and verify 4,627B sig on live Testnet!
+  const ephPq87 = generateMlDsa87Keypair();
+  const rotate87Res = await ephVault.rotatePqRoot(deployer, ephPqMaster.secretKey, ephPq87.publicKey);
+  const sweep87Res = await ephVault.executeMasterSweep(
+    deployer,
+    ephPq87.secretKey,
+    TESTNET_XLM_SAC,
+    deployer.publicKey(),
+    5_0000000n,
+  );
+  console.log(
+    `  mlDsa87RotateTx: ${rotate87Res.hash} | mlDsa87SweepTx: ${sweep87Res.hash} (sig=${sweep87Res.mlDsaSignature?.length}B)`,
+  );
+
   // Confirm demo vault remained healthy & un-tripped
   const demoEmergency = await vaultClient.isQuantumEmergency();
   if (demoEmergency) {
@@ -446,7 +463,7 @@ async function main() {
 
   // Save NON-SECRET public deployment record (zero private keys!)
   const deployment = {
-    version: 2,
+    version: 3,
     network: "testnet",
     rpcUrl: TESTNET_RPC_URL,
     xlmSacId: TESTNET_XLM_SAC,
@@ -482,6 +499,8 @@ async function main() {
       qDayEd25519Rejection,
       qDayZkRejection,
       qDayMlDsaSurvivalSweepTx: survivalSweepRes.hash,
+      mlDsa87RotateTx: rotate87Res.hash,
+      mlDsa87SweepTx: sweep87Res.hash,
     },
   };
 

@@ -325,7 +325,7 @@ export class BellVaultClient {
     return raw ? String(raw) : null;
   }
 
-  async getBlindPolicy(): Promise<{ policyRoot: Uint8Array; enabled: boolean } | null> {
+  async getBlindPolicy(): Promise<{ policyRoot: Uint8Array; enabled: boolean; dailyLimit: bigint } | null> {
     const raw = await this.simulateRead<Record<string, unknown> | null | undefined>(
       this.contract.call("get_blind_policy"),
     );
@@ -333,7 +333,22 @@ export class BellVaultClient {
     return {
       policyRoot: new Uint8Array(raw.policy_root as Uint8Array),
       enabled: Boolean(raw.enabled),
+      dailyLimit: BigInt((raw.daily_limit as bigint | number | string | undefined) ?? 0n),
     };
+  }
+
+  async getBlindSpendWindow(): Promise<OnChainSpendWindow> {
+    const raw = await this.simulateRead<Record<string, unknown>>(
+      this.contract.call("get_blind_spend_window"),
+    );
+    return {
+      windowStart: BigInt((raw?.window_start as bigint | number | string | undefined) ?? 0n),
+      windowSpent: BigInt((raw?.window_spent as bigint | number | string | undefined) ?? 0n),
+    };
+  }
+
+  async getPqLevel(): Promise<number> {
+    return Number(await this.simulateRead(this.contract.call("get_pq_level")));
   }
 
   async getQuantumCanary(): Promise<{
@@ -686,13 +701,26 @@ export class BellVaultClient {
   }
 
   /**
-   * Configures the BN254 Groth16 blind-policy verifier on-chain. Requires ML-DSA-65 master auth.
+   * Rotates the vault's post-quantum root key (ML-DSA-65 1,952B <-> CNSA 2.0 ML-DSA-87 2,592B)
+   * without changing the vault's `C…` or any `W…` deposit address.
+   */
+  async rotatePqRoot(
+    payer: FeePayerSigner,
+    currentMlDsaSecretKey: Uint8Array,
+    newMlDsaPublicKey: Uint8Array,
+  ): Promise<SubmittedTxResult> {
+    const op = this.contract.call("rotate_pq_root", xdr.ScVal.scvBytes(newMlDsaPublicKey));
+    return this.invokeWithVaultAuth(payer, op, { kind: "master", mlDsaSecretKey: currentMlDsaSecretKey });
+  }
+
+  /**
+   * Configures the BN254 Groth16 blind-policy verifier on-chain. Requires master ML-DSA auth.
    * Struct map keys are strictly alphabetical: `alpha_g1`, `beta_g2`, `delta_g2`, `gamma_g2`, `ic`.
    */
   async setBlindPolicy(
     payer: FeePayerSigner,
     mlDsaSecretKey: Uint8Array,
-    params: { policyRoot: Uint8Array; vk: SerializedGroth16Vk; enabled: boolean },
+    params: { policyRoot: Uint8Array; vk: SerializedGroth16Vk; enabled: boolean; dailyLimit?: bigint },
   ): Promise<SubmittedTxResult> {
     if (params.policyRoot.length !== 32) {
       throw new RangeError(`Expected 32-byte policyRoot, got ${params.policyRoot.length}`);
@@ -728,6 +756,7 @@ export class BellVaultClient {
       xdr.ScVal.scvBytes(params.policyRoot),
       vkMap,
       xdr.ScVal.scvBool(params.enabled),
+      nativeToScVal(params.dailyLimit ?? 0n, { type: "i128" }),
     );
     return this.invokeWithVaultAuth(payer, op, { kind: "master", mlDsaSecretKey });
   }

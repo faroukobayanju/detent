@@ -203,6 +203,7 @@ export async function provisionSandboxVault(
     policyRoot: tree.policyRootBytes32,
     vk,
     enabled: true,
+    dailyLimit: 100_0000000n,
   });
 
   onProgress?.("Arming Quantum Canary circuit breaker (5 XLM Ed25519 bounty)…");

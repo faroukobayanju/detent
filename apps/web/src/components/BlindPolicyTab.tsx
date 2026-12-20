@@ -36,12 +36,14 @@ import {
 export interface OnChainBlindPolicy {
   policyRoot: Uint8Array;
   enabled: boolean;
+  dailyLimit: bigint;
 }
 
 interface BlindPolicyTabProps {
   vaultId: string;
   isQuantumEmergency: boolean;
   blindPolicy: OnChainBlindPolicy | null;
+  blindSpendWindow: { windowStart: bigint; windowSpent: bigint };
   sandbox: SandboxSession | null;
   isOwnSandboxVault: boolean;
   onRefresh: () => Promise<void>;
@@ -68,6 +70,7 @@ export function BlindPolicyTab({
   vaultId,
   isQuantumEmergency,
   blindPolicy,
+  blindSpendWindow,
   sandbox,
   isOwnSandboxVault,
   onRefresh,
@@ -289,6 +292,30 @@ export function BlindPolicyTab({
               <div className="font-mono-tabular mt-0.5 font-medium">pairing_check</div>
             </div>
           </div>
+
+          {blindPolicy && (
+            <div className="dt-panel-inner p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: "var(--text-muted)" }}>Rolling 24h ZK Daily Cap (CAP-88 safe)</span>
+                <span className="font-mono-tabular font-medium" style={{ color: "var(--text-primary)" }}>
+                  {blindPolicy.dailyLimit > 0n
+                    ? `${formatXlm(blindSpendWindow.windowSpent)} / ${formatXlm(blindPolicy.dailyLimit)} XLM`
+                    : "Unlimited (0)"}
+                </span>
+              </div>
+              {blindPolicy.dailyLimit > 0n && (
+                <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: "rgba(255,255,255,0.07)" }}>
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.min(100, Number((blindSpendWindow.windowSpent * 100n) / blindPolicy.dailyLimit))}%`,
+                      backgroundColor: "var(--accent-purple)",
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span style={{ color: "var(--text-muted)" }}>

@@ -122,6 +122,10 @@ export default function DetentConsolePage() {
   const [isQuantumEmergency, setIsQuantumEmergency] = useState<boolean>(false);
   const [sandboxQuantumEmergency, setSandboxQuantumEmergency] = useState<boolean>(false);
   const [blindPolicy, setBlindPolicy] = useState<OnChainBlindPolicy | null>(null);
+  const [blindSpendWindow, setBlindSpendWindow] = useState<OnChainSpendWindow>({
+    windowStart: 0n,
+    windowSpent: 0n,
+  });
   const [quantumCanary, setQuantumCanary] = useState<OnChainQuantumCanary | null>(null);
   const [pqRootBytes, setPqRootBytes] = useState<Uint8Array | null>(null);
   const [pockets, setPockets] = useState<OnChainPocket[]>([]);
@@ -153,6 +157,7 @@ export default function DetentConsolePage() {
           frozen,
           quantumEmergency,
           blindPol,
+          blindWin,
           canary,
           pqRoot,
           pocketList,
@@ -163,6 +168,7 @@ export default function DetentConsolePage() {
           client.isFrozen(),
           client.isQuantumEmergency(),
           client.getBlindPolicy(),
+          client.getBlindSpendWindow().catch(() => ({ windowStart: 0n, windowSpent: 0n })),
           client.getQuantumCanary(),
           client.getPqRoot(),
           client.listPockets(),
@@ -178,6 +184,7 @@ export default function DetentConsolePage() {
         setIsFrozen(frozen);
         setIsQuantumEmergency(quantumEmergency);
         setBlindPolicy(blindPol);
+        setBlindSpendWindow(blindWin);
         setQuantumCanary(canary);
         setPqRootBytes(pqRoot);
         setPockets(pocketList);
@@ -473,6 +480,7 @@ export default function DetentConsolePage() {
               vaultId={vaultId}
               isQuantumEmergency={isQuantumEmergency}
               blindPolicy={blindPolicy}
+              blindSpendWindow={blindSpendWindow}
               sandbox={sandbox}
               isOwnSandboxVault={isOwnSandboxVault}
               onRefresh={() => syncVaultState(vaultId)}

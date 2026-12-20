@@ -184,7 +184,7 @@ export function ProtocolInspectorTab({
 
           <div className="dt-panel-inner p-3.5 space-y-1.5 text-xs">
             <div className="font-medium" style={{ color: "var(--text-primary)" }}>
-              Active ML-DSA-65 Public Key ({pqRootBytes?.length ?? ML_DSA_65_PUBLIC_KEY_BYTES} bytes)
+              Active ML-DSA-{pqRootBytes?.length === 2592 ? "87 (CNSA 2.0)" : "65"} Public Key ({pqRootBytes?.length ?? ML_DSA_65_PUBLIC_KEY_BYTES} bytes)
             </div>
             <div className="font-mono-tabular strkey-wrap text-[11px]" style={{ color: "var(--text-muted)" }}>
               0x{pqHexPreview}…
@@ -271,13 +271,13 @@ export function ProtocolInspectorTab({
                   Tier 2 · Master Vault Root
                 </td>
                 <td className="font-mono-tabular" style={{ color: "var(--accent-purple)" }}>
-                  ML-DSA-65 · FIPS 204 · Protocol 30
+                  ML-DSA-65 / ML-DSA-87 (CNSA 2.0) · FIPS 204
                 </td>
                 <td className="font-mono-tabular" style={{ color: "var(--text-primary)" }}>
-                  {ML_DSA_65_PUBLIC_KEY_BYTES.toLocaleString()} B pk
+                  {ML_DSA_65_PUBLIC_KEY_BYTES.toLocaleString()} / 2,592 B pk
                 </td>
                 <td className="font-mono-tabular" style={{ color: "var(--text-primary)" }}>
-                  {ML_DSA_65_SIGNATURE_BYTES.toLocaleString()} B sig
+                  {ML_DSA_65_SIGNATURE_BYTES.toLocaleString()} / 4,627 B sig
                 </td>
                 <td className="pr-0">
                   <span className="dt-badge dt-badge-green">Survives Q-Day</span>
