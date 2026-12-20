@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import {
   BellVaultClient,
   SorobanRpcAdapter,
@@ -16,8 +17,12 @@ import {
 import { HeaderBar, type ConsoleTab } from "@/components/HeaderBar";
 import { VirtualIbansTab } from "@/components/VirtualIbansTab";
 import { DelegatedPoliciesTab } from "@/components/DelegatedPoliciesTab";
+import { BlindPolicyTab, type OnChainBlindPolicy } from "@/components/BlindPolicyTab";
 import { RedTeamLabTab } from "@/components/RedTeamLabTab";
-import { ProtocolInspectorTab } from "@/components/ProtocolInspectorTab";
+import {
+  ProtocolInspectorTab,
+  type OnChainQuantumCanary,
+} from "@/components/ProtocolInspectorTab";
 import {
   connectFreighterWallet,
   loadSandboxSession,
@@ -38,6 +43,9 @@ export default function BellVaultConsolePage() {
 
   const [balanceStroops, setBalanceStroops] = useState<bigint>(0n);
   const [isFrozen, setIsFrozen] = useState<boolean>(false);
+  const [isQuantumEmergency, setIsQuantumEmergency] = useState<boolean>(false);
+  const [blindPolicy, setBlindPolicy] = useState<OnChainBlindPolicy | null>(null);
+  const [quantumCanary, setQuantumCanary] = useState<OnChainQuantumCanary | null>(null);
   const [pqRootBytes, setPqRootBytes] = useState<Uint8Array | null>(null);
   const [pockets, setPockets] = useState<OnChainPocket[]>([]);
   const [delegates, setDelegates] = useState<OnChainDelegatePolicy[]>([]);
@@ -59,9 +67,22 @@ export default function BellVaultConsolePage() {
       const client = new BellVaultClient(targetVaultId, TESTNET_RPC_URL);
       const rpc = new SorobanRpcAdapter(TESTNET_RPC_URL);
 
-      const [bal, frozen, pqRoot, pocketList, delegateList, depositEvents] = await Promise.all([
+      const [
+        bal,
+        frozen,
+        quantumEmergency,
+        blindPol,
+        canary,
+        pqRoot,
+        pocketList,
+        delegateList,
+        depositEvents,
+      ] = await Promise.all([
         client.getTokenBalance(TESTNET_XLM_SAC),
         client.isFrozen(),
+        client.isQuantumEmergency(),
+        client.getBlindPolicy(),
+        client.getQuantumCanary(),
         client.getPqRoot(),
         client.listPockets(),
         client.listDelegates(),
@@ -74,6 +95,9 @@ export default function BellVaultConsolePage() {
 
       setBalanceStroops(bal);
       setIsFrozen(frozen);
+      setIsQuantumEmergency(quantumEmergency);
+      setBlindPolicy(blindPol);
+      setQuantumCanary(canary);
       setPqRootBytes(pqRoot);
       setPockets(pocketList);
       setDelegates(delegateList);
@@ -126,6 +150,7 @@ export default function BellVaultConsolePage() {
         vaultId={vaultId}
         isDemoVault={isDemoVault}
         isFrozen={isFrozen}
+        isQuantumEmergency={isQuantumEmergency}
         loading={loading}
         sandbox={sandbox}
         provisioning={provisioning}
@@ -138,6 +163,22 @@ export default function BellVaultConsolePage() {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 space-y-5">
+        {isQuantumEmergency && (
+          <div
+            className="rounded-lg border px-4 py-3 text-xs sm:text-sm flex items-start gap-2.5"
+            style={{
+              backgroundColor: "var(--color-danger-soft)",
+              borderColor: "var(--color-danger)",
+              color: "var(--color-danger)",
+            }}
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              Q-Day Quantum Canary tripped — all classical elliptic-curve keys (Ed25519 delegates &amp; BN254 ZK proofs) are permanently disabled on-chain. Only the 3,309B FIPS 204 ML-DSA-65 master root remains active; all W… Virtual IBAN deposit addresses continue working.
+            </span>
+          </div>
+        )}
+
         {provisioning && (
           <div
             className="rounded-lg border px-4 py-3 text-sm font-medium"
@@ -191,9 +232,22 @@ export default function BellVaultConsolePage() {
           />
         )}
 
+        {activeTab === "blind" && (
+          <BlindPolicyTab
+            vaultId={vaultId}
+            isQuantumEmergency={isQuantumEmergency}
+            blindPolicy={blindPolicy}
+            sandbox={sandbox}
+            isOwnSandboxVault={isOwnSandboxVault}
+            onRefresh={() => syncVaultState(vaultId)}
+            onLaunchSandbox={() => void handleLaunchSandbox()}
+          />
+        )}
+
         {activeTab === "redteam" && (
           <RedTeamLabTab
             sandbox={sandbox}
+            isQuantumEmergency={isQuantumEmergency}
             provisioning={provisioning}
             onLaunchSandbox={handleLaunchSandbox}
             onRefresh={() => syncVaultState(vaultId)}
@@ -204,6 +258,8 @@ export default function BellVaultConsolePage() {
           <ProtocolInspectorTab
             vaultId={vaultId}
             pqRootBytes={pqRootBytes}
+            isQuantumEmergency={isQuantumEmergency}
+            quantumCanary={quantumCanary}
             provisioning={provisioning}
             onDeployNewVault={handleLaunchSandbox}
           />
@@ -222,7 +278,7 @@ export default function BellVaultConsolePage() {
             BellVault · Stellar Protocol 30 (&quot;Bell&quot;) Testnet Preview · Unaudited smart-account contracts
           </span>
           <span className="font-mono-tabular">
-            CAP-84 W… · CAP-87 ML-DSA-65 · CAP-71 Delegated Auth · CAP-88 ms Close Times
+            CAP-84 W… · CAP-87 ML-DSA-65 · Protocol 25 BN254 Groth16 · Q-Day Quantum Canary
           </span>
         </div>
       </footer>

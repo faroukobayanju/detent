@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   ExternalLink,
+  EyeOff,
   FlaskConical,
   Lock,
   ShieldAlert,
@@ -12,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   BellVaultClient,
+  CANARY_DOMAIN_MSG,
   SorobanRpcAdapter,
   TESTNET_RPC_URL,
   TESTNET_XLM_SAC,
@@ -19,17 +22,26 @@ import {
   toHex,
 } from "@bellvault/sdk";
 import { shortAddr, stellarExpertTxUrl } from "@/lib/format";
-import { getSandboxKeys, type SandboxSession } from "@/lib/wallet";
+import {
+  BLIND_POLICY_WASM_URL,
+  BLIND_POLICY_ZKEY_URL,
+  getSandboxKeys,
+  rebuildSandboxBlindPolicyTree,
+  type SandboxSession,
+} from "@/lib/wallet";
 
 interface ProofRecord {
   status: "idle" | "running" | "passed" | "error";
   detail?: string;
   txHash?: string;
   extraHex?: string;
+  secondaryTxHash?: string;
+  subResults?: Array<{ label: string; ok: boolean; detail: string; txHash?: string }>;
 }
 
 interface RedTeamLabTabProps {
   sandbox: SandboxSession | null;
+  isQuantumEmergency: boolean;
   provisioning: string | null;
   onLaunchSandbox: () => Promise<void>;
   onRefresh: () => Promise<void>;
@@ -37,6 +49,7 @@ interface RedTeamLabTabProps {
 
 export function RedTeamLabTab({
   sandbox,
+  isQuantumEmergency,
   provisioning,
   onLaunchSandbox,
   onRefresh,
@@ -45,6 +58,8 @@ export function RedTeamLabTab({
   const [step2, setStep2] = useState<ProofRecord>({ status: "idle" });
   const [step3, setStep3] = useState<ProofRecord>({ status: "idle" });
   const [step4, setStep4] = useState<ProofRecord>({ status: "idle" });
+  const [step5, setStep5] = useState<ProofRecord>({ status: "idle" });
+  const [step6, setStep6] = useState<ProofRecord>({ status: "idle" });
 
   const ensureSandbox = (): SandboxSession => {
     if (!sandbox) {
@@ -165,6 +180,159 @@ export function RedTeamLabTab({
     }
   };
 
+  const runProof5 = async () => {
+    setStep5({
+      status: "running",
+      detail: "Generating 256B BN254 Groth16 proof in browser & submitting 15 XLM confidential payout…",
+    });
+    try {
+      const s = ensureSandbox();
+      const { payer } = getSandboxKeys(s);
+      const client = new BellVaultClient(s.vaultId, TESTNET_RPC_URL);
+      const tree = await rebuildSandboxBlindPolicyTree(s);
+      const rule0 = s.blindPolicyRules[0];
+      if (!rule0) {
+        throw new Error("Sandbox session missing Blind Policy Rule 0.");
+      }
+      const res = await client.executeZkBlindPayout(payer, {
+        tokenContractId: rule0.token || TESTNET_XLM_SAC,
+        recipient: rule0.recipient,
+        amount: 15_0000000n,
+        tree,
+        ruleIndex: 0,
+        wasmUrl: BLIND_POLICY_WASM_URL,
+        zkeyUrl: BLIND_POLICY_ZKEY_URL,
+      });
+
+      setStep5({
+        status: "passed",
+        txHash: res.hash,
+        extraHex: `${toHex(res.zkProof.pi_a.subarray(0, 20))}… (pi_a 64B · pi_b 128B · pi_c 64B)`,
+        detail: `Protocol 25 bn254().pairing_check passed inside __check_auth! 15 XLM confidential payout executed with zero vendor/cap disclosure. Client prove time: ${res.proveTimeMs.toLocaleString()} ms.`,
+      });
+      await onRefresh();
+    } catch (e) {
+      setStep5({ status: "error", detail: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const runProof6 = async () => {
+    const subResults: Array<{ label: string; ok: boolean; detail: string; txHash?: string }> = [];
+    setStep6({
+      status: "running",
+      detail: "Step 1/4: Signing CANARY_DOMAIN_MSG with Ed25519 Canary key & tripping vault circuit breaker…",
+    });
+    try {
+      const s = ensureSandbox();
+      const { payer, opsBot, canary, pqSecretKey } = getSandboxKeys(s);
+      const client = new BellVaultClient(s.vaultId, TESTNET_RPC_URL);
+
+      // 1. Trip Quantum Canary (claims 5 XLM bounty & permanently enables PQ-only mode)
+      const canarySig = new Uint8Array(canary.sign(CANARY_DOMAIN_MSG));
+      const tripRes = await client.tripQuantumCanary(payer, s.payerPublic, canarySig);
+      subResults.push({
+        label: "1. Quantum Canary Tripped",
+        ok: true,
+        detail: "5 XLM bounty claimed; isQuantumEmergency permanently flipped to true.",
+        txHash: tripRes.hash,
+      });
+
+      // 2. Verify Ed25519 delegate payout rejected (#16)
+      setStep6({
+        status: "running",
+        detail: "Step 2/4: Verifying Ed25519 delegated payout is permanently rejected (#16)…",
+        subResults: [...subResults],
+      });
+      try {
+        await client.executeDelegatedPayout(payer, opsBot, TESTNET_XLM_SAC, s.vendorPublic, 5_0000000n);
+        subResults.push({
+          label: "2. Ed25519 Delegate Blocked",
+          ok: false,
+          detail: "Unexpected: Ed25519 delegate succeeded after Q-Day canary!",
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isExpected = msg.includes("QuantumEmergencyPqOnly") || msg.includes("#16");
+        subResults.push({
+          label: "2. Ed25519 Delegate Blocked",
+          ok: isExpected,
+          detail: msg,
+        });
+      }
+
+      // 3. Verify BN254 Groth16 ZK Blind Policy payout rejected (#16)
+      setStep6({
+        status: "running",
+        detail: "Step 3/4: Verifying BN254 Groth16 Blind Policy proof is permanently rejected (#16)…",
+        subResults: [...subResults],
+      });
+      try {
+        const tree = await rebuildSandboxBlindPolicyTree(s);
+        await client.executeZkBlindPayout(payer, {
+          tokenContractId: TESTNET_XLM_SAC,
+          recipient: s.vendorPublic,
+          amount: 5_0000000n,
+          tree,
+          ruleIndex: 0,
+          wasmUrl: BLIND_POLICY_WASM_URL,
+          zkeyUrl: BLIND_POLICY_ZKEY_URL,
+        });
+        subResults.push({
+          label: "3. BN254 ZK Proof Blocked",
+          ok: false,
+          detail: "Unexpected: BN254 Groth16 proof succeeded after Q-Day canary!",
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isExpected = msg.includes("QuantumEmergencyPqOnly") || msg.includes("#16");
+        subResults.push({
+          label: "3. BN254 ZK Proof Blocked",
+          ok: isExpected,
+          detail: msg,
+        });
+      }
+
+      // 4. Verify 3,309B FIPS 204 ML-DSA-65 master survival sweep SUCCEEDS
+      setStep6({
+        status: "running",
+        detail: "Step 4/4: Executing 3,309B FIPS 204 ML-DSA-65 master survival sweep (10 XLM)…",
+        subResults: [...subResults],
+      });
+      const sweepRes = await client.executeMasterSweep(
+        payer,
+        pqSecretKey,
+        TESTNET_XLM_SAC,
+        s.payerPublic,
+        10_0000000n,
+      );
+      const sigBytes = sweepRes.mlDsaSignature?.length ?? 3309;
+      subResults.push({
+        label: "4. ML-DSA-65 Master Survival Sweep",
+        ok: true,
+        detail: `10 XLM swept cleanly under ${sigBytes.toLocaleString()}B FIPS 204 lattice signature.`,
+        txHash: sweepRes.hash,
+      });
+
+      const allPassed = subResults.every((r) => r.ok);
+      setStep6({
+        status: allPassed ? "passed" : "error",
+        txHash: tripRes.hash,
+        secondaryTxHash: sweepRes.hash,
+        subResults,
+        detail: allPassed
+          ? "Full Q-Day drill passed: Ed25519 & BN254 ZK are permanently dead (#16); ML-DSA-65 survived natively inside Stellar Core."
+          : "One or more Q-Day assertions did not match expected behavior — inspect sub-results below.",
+      });
+      await onRefresh();
+    } catch (e) {
+      setStep6({
+        status: "error",
+        subResults,
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    }
+  };
+
   const renderBadge = (status: ProofRecord["status"]) => {
     if (status === "passed") {
       return (
@@ -214,10 +382,10 @@ export function RedTeamLabTab({
         <div className="space-y-1 max-w-2xl">
           <div className="flex items-center gap-2">
             <FlaskConical className="h-5 w-5" style={{ color: "var(--color-accent)" }} />
-            <h2 className="text-base font-semibold">60-Second Live Testnet Red-Team Proof Lab</h2>
+            <h2 className="text-base font-semibold">60-Second Full Orbit Live Testnet Proof Lab</h2>
           </div>
           <p className="text-xs leading-relaxed" style={{ color: "var(--color-muted)" }}>
-            Execute all four Stellar Protocol 30 &amp; 27 proofs directly against live Stellar Testnet right from this browser. No wallet extension needed — every transaction produces a real, verifiable Stellar Expert hash.
+            Execute all six Stellar Protocol 30, 27 &amp; 25 proofs directly against live Stellar Testnet right from this browser — covering CAP-84 virtual IBANs, delegated Ed25519 policies, red-team rejections, ML-DSA-65 post-quantum recovery, BN254 Groth16 blind policies, and a live Q-Day Quantum Canary drill.
           </p>
         </div>
 
@@ -397,6 +565,140 @@ export function RedTeamLabTab({
           >
             <Lock className="h-3.5 w-3.5" />
             <span>Sign 3,309B ML-DSA-65 Freeze &amp; Sweep</span>
+          </button>
+        </article>
+
+        {/* Proof 5 */}
+        <article className="bv-card p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono-tabular text-xs font-semibold" style={{ color: "var(--color-accent)" }}>
+                PROOF 05 · PROTOCOL 25 BN254 GROTH16
+              </span>
+              {renderBadge(step5.status)}
+            </div>
+            <h3 className="text-sm font-semibold">ZK Blind Policy Payout (15 XLM, Zero Policy Leak)</h3>
+            <p className="text-xs" style={{ color: "var(--color-muted)" }}>
+              Generates a real 256B Groth16 proof in-browser from <span className="font-mono-tabular">/zk/blind_policy.&#123;wasm,final.zkey&#125;</span> and executes a confidential vendor payout verified by <span className="font-mono-tabular">bn254().pairing_check</span> inside <span className="font-mono-tabular">__check_auth</span>.
+            </p>
+            {isQuantumEmergency && (
+              <div
+                className="rounded border px-2.5 py-2 text-[11px]"
+                style={{
+                  backgroundColor: "var(--color-danger-soft)",
+                  borderColor: "var(--color-danger)",
+                  color: "var(--color-danger)",
+                }}
+              >
+                Paused permanently by Q-Day Canary (<span className="font-mono-tabular">QuantumEmergencyPqOnly #16</span>).
+              </div>
+            )}
+            {step5.detail && (
+              <div className="rounded border p-2.5 text-xs space-y-1.5" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
+                <div className="strkey-wrap">{step5.detail}</div>
+                {step5.extraHex && (
+                  <div className="font-mono-tabular text-[11px] strkey-wrap" style={{ color: "var(--color-accent)" }}>
+                    pi_a: 0x{step5.extraHex}
+                  </div>
+                )}
+                {step5.txHash && (
+                  <a href={stellarExpertTxUrl(step5.txHash)} target="_blank" rel="noreferrer" className="font-mono-tabular inline-flex items-center gap-1 underline" style={{ color: "var(--color-accent)" }}>
+                    ZK Payout Tx {shortAddr(step5.txHash, 8, 8)} <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={runProof5}
+            disabled={!sandbox || step5.status === "running" || isQuantumEmergency}
+            className="bv-btn bv-btn-primary w-full"
+          >
+            <EyeOff className="h-3.5 w-3.5" />
+            <span>Prove &amp; Execute 15 XLM Blind Payout</span>
+          </button>
+        </article>
+
+        {/* Proof 6 */}
+        <article
+          className="bv-card p-5 flex flex-col justify-between gap-4"
+          style={{ borderColor: "var(--color-danger)" }}
+        >
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono-tabular text-xs font-semibold" style={{ color: "var(--color-danger)" }}>
+                PROOF 06 · LIVE Q-DAY QUANTUM CANARY
+              </span>
+              {renderBadge(step6.status)}
+            </div>
+            <h3 className="text-sm font-semibold">Simulate Q-Day Attack (Permanent Circuit Breaker)</h3>
+            <p className="text-xs" style={{ color: "var(--color-muted)" }}>
+              Trips the vault&apos;s Ed25519 Quantum Canary (claims 5 XLM bounty), proves Ed25519 delegates &amp; BN254 ZK proofs are permanently rejected (<span className="font-mono-tabular">#16</span>), then executes a 3,309B FIPS 204 ML-DSA-65 master survival sweep (10 XLM).
+            </p>
+            {isQuantumEmergency && step6.status === "idle" && (
+              <div
+                className="rounded border px-2.5 py-2 text-[11px] flex items-start gap-2"
+                style={{
+                  backgroundColor: "var(--color-danger-soft)",
+                  borderColor: "var(--color-danger)",
+                  color: "var(--color-danger)",
+                }}
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                <span>
+                  This vault&apos;s Quantum Canary has already tripped permanently. Click &quot;New Sandbox Vault&quot; in the header to run another Q-Day drill.
+                </span>
+              </div>
+            )}
+            {step6.detail && (
+              <div className="rounded border p-2.5 text-xs space-y-2" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
+                <div className="strkey-wrap font-medium">{step6.detail}</div>
+                {step6.subResults && step6.subResults.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {step6.subResults.map((sub) => (
+                      <div
+                        key={sub.label}
+                        className="rounded border px-2 py-1.5 text-[11px] space-y-0.5"
+                        style={{
+                          backgroundColor: sub.ok ? "var(--color-success-soft)" : "var(--color-danger-soft)",
+                          borderColor: sub.ok ? "var(--color-success)" : "var(--color-danger)",
+                        }}
+                      >
+                        <div className="font-semibold flex items-center justify-between gap-2">
+                          <span>{sub.label}</span>
+                          {sub.txHash && (
+                            <a
+                              href={stellarExpertTxUrl(sub.txHash)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-mono-tabular inline-flex items-center gap-0.5 underline"
+                              style={{ color: "var(--color-accent)" }}
+                            >
+                              {shortAddr(sub.txHash, 6, 4)} <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
+                        <div className="font-mono-tabular strkey-wrap" style={{ color: "var(--color-ink-2)" }}>
+                          {sub.detail}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={runProof6}
+            disabled={!sandbox || step6.status === "running" || isQuantumEmergency}
+            className="bv-btn bv-btn-danger w-full"
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            <span>
+              {isQuantumEmergency ? "Q-Day Tripped — Launch New Sandbox Vault" : "Simulate Q-Day Attack"}
+            </span>
           </button>
         </article>
       </div>

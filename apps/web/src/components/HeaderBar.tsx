@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  AlertTriangle,
   ExternalLink,
+  EyeOff,
   FlaskConical,
   Lock,
   RefreshCw,
@@ -12,7 +14,7 @@ import {
 import { shortAddr, stellarExpertContractUrl } from "@/lib/format";
 import type { BrowserWalletInfo, SandboxSession } from "@/lib/wallet";
 
-export type ConsoleTab = "ibans" | "policies" | "redteam" | "inspector";
+export type ConsoleTab = "ibans" | "policies" | "blind" | "redteam" | "inspector";
 
 interface HeaderBarProps {
   activeTab: ConsoleTab;
@@ -20,6 +22,7 @@ interface HeaderBarProps {
   vaultId: string;
   isDemoVault: boolean;
   isFrozen: boolean;
+  isQuantumEmergency: boolean;
   loading: boolean;
   sandbox: SandboxSession | null;
   provisioning: string | null;
@@ -34,6 +37,7 @@ interface HeaderBarProps {
 const TABS: Array<{ id: ConsoleTab; label: string }> = [
   { id: "ibans", label: "Virtual IBANs (W…)" },
   { id: "policies", label: "Delegated Policies" },
+  { id: "blind", label: "ZK Blind Policy" },
   { id: "redteam", label: "60s Red-Team Lab" },
   { id: "inspector", label: "Protocol Inspector" },
 ];
@@ -44,6 +48,7 @@ export function HeaderBar({
   vaultId,
   isDemoVault,
   isFrozen,
+  isQuantumEmergency,
   loading,
   sandbox,
   provisioning,
@@ -86,6 +91,19 @@ export function HeaderBar({
                 >
                   Protocol 30 · Bell
                 </span>
+                {isQuantumEmergency && (
+                  <span
+                    className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: "var(--color-danger-soft)",
+                      borderColor: "var(--color-danger)",
+                      color: "var(--color-danger)",
+                    }}
+                  >
+                    <AlertTriangle className="h-3 w-3" />
+                    Q-DAY · PQ-ONLY MODE
+                  </span>
+                )}
                 {isFrozen ? (
                   <span
                     className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
@@ -221,6 +239,7 @@ export function HeaderBar({
                     : "2px solid transparent",
                 }}
               >
+                {t.id === "blind" && <EyeOff className="h-3.5 w-3.5" />}
                 {t.id === "redteam" && <FlaskConical className="h-3.5 w-3.5" />}
                 <span>{t.label}</span>
               </button>
