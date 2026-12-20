@@ -1,0 +1,17 @@
+flowchart LR
+  S["External Senders<br/>Banks, Wallets, AI Agents"] -->|"Zero-memo XLM / USDC"| W["CAP-84 W… Virtual IBAN<br/>32B Contract + 8B u64 ID"]
+  W -->|"Routes to vault"| SAC["Token SAC Contract<br/>Single Treasury Balance"]
+  SAC -->|"to_muxed_id event"| RPC["Soroban RPC getEvents<br/>Stateless Ledger"]
+  RPC --> UI["Detent Console & SDK<br/>Next.js 15 + @bellvault/sdk"]
+
+  FACTORY["BellVaultFactory v2<br/>SHA-256 Salt · Global Canary"] -.->|"Deploys & flags Q-Day"| AUTH["__check_auth Router<br/>BellVault Core (Soroban)"]
+  CANARY["Quantum Canary Breaker<br/>Permissionless Ed25519 Bounty"] -.->|"One-way kill (#16)"| L1
+  CANARY -.->|"One-way kill (#16)"| L2
+
+  AUTH --> L1["Lane 1 · Daily Ops<br/>Ed25519 / CAP-71<br/>24h Cap · No Self-Call (#14)"]
+  AUTH --> L2["Lane 2 · Blind Policy ZK<br/>BN254 Groth16 (256B Proof)<br/>Poseidon Merkle · Zero Leak"]
+  AUTH --> L3["Lane 3 · PQ Master Root<br/>FIPS 204 ML-DSA-65<br/>1,952B PK · 3,309B Sig"]
+
+  L1 -->|"Verified payout"| V["Allowlisted Vendors<br/>& Recovery Address"]
+  L2 -->|"Confidential payout"| V
+  L3 -->|"Survives Q-Day"| V

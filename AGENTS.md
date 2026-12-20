@@ -1,6 +1,6 @@
-# AGENTS.md — BellVault v2 Judge & Automated Verification Runbook
+# AGENTS.md — Detent (BellVault v2 Core) Judge & Automated Verification Runbook
 
-This repository implements **BellVault v2 ("The Full Orbit Trinity")** on **Stellar Protocol 30 ("Bell") Testnet** — fusing CAP-84 `W…` Virtual IBANs (Protocol 30), BN254 Groth16 + Poseidon Blind Spending Policies (Protocol 25), CAP-87 FIPS 204 ML-DSA-65 + Live Quantum Canary Circuit Breaker (Protocol 30), and CAP-71 Delegated Auth (Protocol 27) — with zero database dependencies and zero required secrets.
+This repository implements **Detent** (powered by **BellVault v2 — "The Full Orbit Trinity"**) on **Stellar Protocol 30 ("Bell") Testnet** — fusing CAP-84 `W…` Virtual IBANs (Protocol 30), BN254 Groth16 + Poseidon Blind Spending Policies (Protocol 25), CAP-87 FIPS 204 ML-DSA-65 + Live Quantum Canary Circuit Breaker (Protocol 30), and CAP-71 Delegated Auth (Protocol 27) — with zero database dependencies and zero required secrets.
 
 ## One-Command Local Demo
 
@@ -21,7 +21,7 @@ cargo test --workspace
 # 2. Reproducible Protocol 30 WASM builds (bellvault.wasm + bellvault_factory.wasm)
 stellar contract build
 
-# 3. @bellvault/sdk Vitest suite (14 tests across 4 files) + TypeScript & Next.js 15 production builds
+# 3. @bellvault/sdk Vitest suite (15 tests across 4 files) + TypeScript & Next.js 15 production builds
 pnpm test && pnpm build
 
 # 4. Live Stellar Protocol 25/27/30 Testnet end-to-end verification (all 6 on-chain flows)
