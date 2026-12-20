@@ -323,13 +323,14 @@ export function RedTeamLabTab({
           ? "Full Q-Day drill passed: Ed25519 & BN254 ZK are permanently dead (#16); ML-DSA-65 survived natively inside Stellar Core."
           : "One or more Q-Day assertions did not match expected behavior — inspect sub-results below.",
       });
-      await onRefresh();
     } catch (e) {
       setStep6({
         status: "error",
         subResults,
         detail: e instanceof Error ? e.message : String(e),
       });
+    } finally {
+      await onRefresh();
     }
   };
 
