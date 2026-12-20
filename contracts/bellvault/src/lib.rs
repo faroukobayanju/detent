@@ -1,10 +1,12 @@
 #![no_std]
 
 pub mod auth;
+pub mod canary;
 pub mod errors;
 pub mod policy;
 pub mod storage;
 pub mod types;
+pub mod zk;
 
 #[cfg(test)]
 mod test_vectors;
@@ -21,8 +23,8 @@ use soroban_sdk::{
 use crate::{
     errors::VaultError,
     types::{
-        DelegateCredential, DelegatePolicy, PocketConfig, SpendWindow, VaultSignature,
-        ML_DSA_65_PK_LEN,
+        BlindPolicyConfig, DelegateCredential, DelegatePolicy, Groth16Vk, PocketConfig,
+        QuantumCanaryConfig, SpendWindow, VaultSignature, ML_DSA_65_PK_LEN,
     },
 };
 
@@ -31,8 +33,13 @@ pub struct BellVault;
 
 #[contractimpl]
 impl BellVault {
-    /// Initializes a BellVault with a NIST FIPS 204 ML-DSA-65 public key (1,952 bytes).
-    pub fn __constructor(env: Env, ml_dsa_pub_key: Bytes) -> Result<(), VaultError> {
+    /// Initializes a BellVault with a NIST FIPS 204 ML-DSA-65 public key (1,952 bytes)
+    /// and an optional parent `BellVaultFactory` address for global Q-Day canary propagation.
+    pub fn __constructor(
+        env: Env,
+        ml_dsa_pub_key: Bytes,
+        factory: Option<Address>,
+    ) -> Result<(), VaultError> {
         if ml_dsa_pub_key.len() != ML_DSA_65_PK_LEN {
             return Err(VaultError::InvalidPqKeyLength);
         }
@@ -41,11 +48,19 @@ impl BellVault {
             .map_err(|_| VaultError::InvalidPqKeyLength)?;
         storage::set_pq_root(&env, &pk);
         storage::set_frozen(&env, false);
+        storage::set_quantum_emergency(&env, false);
+        if let Some(factory_addr) = factory {
+            storage::set_factory(&env, &factory_addr);
+        }
         Ok(())
     }
 
     pub fn version(_env: Env) -> u32 {
-        1
+        2
+    }
+
+    pub fn get_factory(env: Env) -> Option<Address> {
+        storage::get_factory(&env)
     }
 
     pub fn get_pq_root(env: Env) -> Bytes {
@@ -212,6 +227,75 @@ impl BellVault {
             }
         }
         out
+    }
+
+    /// Configures or updates the BN254 Groth16 blind policy verifier. Requires MasterMlDsa65 auth.
+    pub fn set_blind_policy(
+        env: Env,
+        policy_root: BytesN<32>,
+        vk: Groth16Vk,
+        enabled: bool,
+    ) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        if vk.ic.len() != zk::GROTH16_IC_LEN {
+            return Err(VaultError::InvalidZkProof);
+        }
+        let cfg = BlindPolicyConfig {
+            policy_root,
+            vk,
+            enabled,
+        };
+        storage::set_blind_policy(&env, &cfg);
+        Ok(())
+    }
+
+    pub fn get_blind_policy(env: Env) -> Option<BlindPolicyConfig> {
+        storage::get_blind_policy(&env)
+    }
+
+    /// Configures the vault's Quantum Canary circuit breaker and optional bounty payout.
+    /// Preserves `tripped = true` if already triggered so even master auth cannot un-trip it.
+    pub fn configure_quantum_canary(
+        env: Env,
+        canary_pk: BytesN<32>,
+        bounty_token: Address,
+        bounty_amount: i128,
+    ) -> Result<(), VaultError> {
+        env.current_contract_address().require_auth();
+        if bounty_amount < 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        let (tripped, tripped_at, claimant) = match storage::get_quantum_canary(&env) {
+            Some(prev) if prev.tripped => (true, prev.tripped_at, prev.claimant),
+            _ => (false, 0, None),
+        };
+        let cfg = QuantumCanaryConfig {
+            canary_pk,
+            bounty_token,
+            bounty_amount,
+            tripped,
+            tripped_at,
+            claimant,
+        };
+        storage::set_quantum_canary(&env, &cfg);
+        Ok(())
+    }
+
+    pub fn get_quantum_canary(env: Env) -> Option<QuantumCanaryConfig> {
+        storage::get_quantum_canary(&env)
+    }
+
+    /// Permissionlessly trips the Quantum Canary with a valid Ed25519 signature over `CANARY_DOMAIN_MSG`.
+    pub fn trip_quantum_canary(
+        env: Env,
+        claimant: Address,
+        signature: BytesN<64>,
+    ) -> Result<i128, VaultError> {
+        canary::trip_quantum_canary(&env, claimant, signature)
+    }
+
+    pub fn is_quantum_emergency(env: Env) -> bool {
+        canary::is_quantum_emergency(&env)
     }
 
     /// Upgrades contract WASM. Requires MasterMlDsa65 auth via `__check_auth`.

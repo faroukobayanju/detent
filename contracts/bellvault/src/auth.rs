@@ -1,10 +1,12 @@
 use soroban_sdk::{auth::Context, crypto::Hash, Address, Bytes, BytesN, Env, Vec};
 
 use crate::{
+    canary,
     errors::VaultError,
     policy::evaluate_delegate_batch,
     storage,
     types::{VaultSignature, ML_DSA_65_SIG_LEN, ML_DSA_CONTEXT},
+    zk,
 };
 
 pub fn verify_auth(
@@ -32,6 +34,9 @@ pub fn verify_auth(
             Ok(())
         }
         VaultSignature::DelegateEd25519(sig_data) => {
+            if canary::is_quantum_emergency(env) {
+                return Err(VaultError::QuantumEmergencyPqOnly);
+            }
             if storage::is_frozen(env) {
                 return Err(VaultError::VaultFrozen);
             }
@@ -52,6 +57,9 @@ pub fn verify_auth(
             apply_delegate_policy(env, &sig_data.signer, &policy, &auth_contexts)
         }
         VaultSignature::DelegateCap71(signer) => {
+            if canary::is_quantum_emergency(env) {
+                return Err(VaultError::QuantumEmergencyPqOnly);
+            }
             if storage::is_frozen(env) {
                 return Err(VaultError::VaultFrozen);
             }
@@ -68,6 +76,28 @@ pub fn verify_auth(
             env.custom_account().delegate_auth(&signer);
 
             apply_delegate_policy(env, &signer, &policy, &auth_contexts)
+        }
+        VaultSignature::ZkBlindPolicy(proof) => {
+            if canary::is_quantum_emergency(env) {
+                return Err(VaultError::QuantumEmergencyPqOnly);
+            }
+            if storage::is_frozen(env) {
+                return Err(VaultError::VaultFrozen);
+            }
+            let config =
+                storage::get_blind_policy(env).ok_or(VaultError::BlindPolicyNotConfigured)?;
+            let vault_addr = env.current_contract_address();
+            zk::verify_blind_policy_batch(
+                env,
+                &config,
+                &signature_payload,
+                &proof,
+                &vault_addr,
+                &auth_contexts,
+            )?;
+            storage::extend_blind_policy_ttl(env);
+            storage::extend_instance(env);
+            Ok(())
         }
     }
 }

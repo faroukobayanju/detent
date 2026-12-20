@@ -1,6 +1,8 @@
 use soroban_sdk::{contracttype, Address, BytesN, Env, Vec};
 
-use crate::types::{DelegatePolicy, PocketConfig, SpendWindow};
+use crate::types::{
+    BlindPolicyConfig, DelegatePolicy, PocketConfig, QuantumCanaryConfig, SpendWindow,
+};
 
 // ~1 day threshold, ~30 days extension (safe under Soroban Testnet & testenv max TTL)
 const TTL_THRESHOLD: u32 = 17_280;
@@ -16,6 +18,10 @@ pub enum DataKey {
     Spend(Address),
     Pocket(u64),
     PocketList,
+    Factory,
+    BlindPolicy,
+    QuantumCanary,
+    QuantumEmergency,
 }
 
 pub fn extend_instance(env: &Env) {
@@ -147,4 +153,56 @@ pub fn get_pocket_ids(env: &Env) -> Vec<u64> {
         .instance()
         .get(&DataKey::PocketList)
         .unwrap_or_else(|| Vec::new(env))
+}
+
+pub fn set_factory(env: &Env, factory: &Address) {
+    env.storage().instance().set(&DataKey::Factory, factory);
+    extend_instance(env);
+}
+
+pub fn get_factory(env: &Env) -> Option<Address> {
+    env.storage().instance().get(&DataKey::Factory)
+}
+
+pub fn set_blind_policy(env: &Env, config: &BlindPolicyConfig) {
+    let key = DataKey::BlindPolicy;
+    env.storage().persistent().set(&key, config);
+    extend_persistent(env, &key);
+    extend_instance(env);
+}
+
+pub fn get_blind_policy(env: &Env) -> Option<BlindPolicyConfig> {
+    env.storage().persistent().get(&DataKey::BlindPolicy)
+}
+
+pub fn extend_blind_policy_ttl(env: &Env) {
+    let key = DataKey::BlindPolicy;
+    if env.storage().persistent().has(&key) {
+        extend_persistent(env, &key);
+    }
+}
+
+pub fn set_quantum_canary(env: &Env, config: &QuantumCanaryConfig) {
+    let key = DataKey::QuantumCanary;
+    env.storage().persistent().set(&key, config);
+    extend_persistent(env, &key);
+    extend_instance(env);
+}
+
+pub fn get_quantum_canary(env: &Env) -> Option<QuantumCanaryConfig> {
+    env.storage().persistent().get(&DataKey::QuantumCanary)
+}
+
+pub fn set_quantum_emergency(env: &Env, emergency: bool) {
+    env.storage()
+        .instance()
+        .set(&DataKey::QuantumEmergency, &emergency);
+    extend_instance(env);
+}
+
+pub fn is_quantum_emergency(env: &Env) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::QuantumEmergency)
+        .unwrap_or(false)
 }

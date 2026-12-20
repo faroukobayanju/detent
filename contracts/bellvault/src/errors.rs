@@ -19,4 +19,9 @@ pub enum VaultError {
     InvalidDelegateKey = 13,
     SelfCallRequiresMaster = 14,
     PocketNotFound = 15,
+    QuantumEmergencyPqOnly = 16,
+    InvalidZkProof = 17,
+    CanaryAlreadyTripped = 18,
+    CanaryNotConfigured = 19,
+    BlindPolicyNotConfigured = 20,
 }

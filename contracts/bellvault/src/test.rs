@@ -5,15 +5,23 @@ extern crate std;
 use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     auth::{Context, ContractContext},
+    contract, contractimpl, contracttype,
+    crypto::Hash,
     testutils::{Address as _, Ledger, MuxedAddress as _},
     vec, Address, Bytes, BytesN, Env, IntoVal, MuxedAddress, String, Symbol, Val, Vec,
 };
 
 use crate::{
     errors::VaultError,
-    test_vectors::{NOBLE_PK2_HEX, NOBLE_PK_HEX, NOBLE_SIG_HEX, PAYLOAD_32},
-    types::{DelegateEd25519Sig, VaultSignature},
-    BellVault, BellVaultClient,
+    test_vectors::{
+        NOBLE_PK2_HEX, NOBLE_PK_HEX, NOBLE_SIG_HEX, PAYLOAD_32, ZK_AMOUNT, ZK_PAYLOAD_32_HEX,
+        ZK_PAYLOAD_FIELD_HEX, ZK_POLICY_ROOT_HEX, ZK_PROOF_PI_A_HEX, ZK_PROOF_PI_B_HEX,
+        ZK_PROOF_PI_C_HEX, ZK_RECIPIENT_FIELD_HEX, ZK_RECIPIENT_STRKEY, ZK_TOKEN_FIELD_HEX,
+        ZK_TOKEN_STRKEY, ZK_VK_ALPHA_G1_HEX, ZK_VK_BETA_G2_HEX, ZK_VK_DELTA_G2_HEX,
+        ZK_VK_GAMMA_G2_HEX, ZK_VK_IC_HEX,
+    },
+    types::{DelegateEd25519Sig, Groth16Vk, VaultSignature, ZkBlindProof, CANARY_DOMAIN_MSG},
+    zk, BellVault, BellVaultClient,
 };
 
 fn pk_bytes(env: &Env, hex_str: &str) -> Bytes {
@@ -32,9 +40,39 @@ fn setup_vault(env: &Env) -> (Address, BellVaultClient<'_>) {
         li.sequence_number = 100;
     });
     let pk = pk_bytes(env, NOBLE_PK_HEX);
-    let vault_id = env.register(BellVault, (pk,));
+    let vault_id = env.register(BellVault, (pk, Option::<Address>::None));
     let client = BellVaultClient::new(env, &vault_id);
     (vault_id, client)
+}
+
+fn bytesn_from_hex<const N: usize>(env: &Env, hex_str: &str) -> BytesN<N> {
+    let raw = hex::decode(hex_str).expect("valid hex");
+    let arr: [u8; N] = raw.try_into().expect("exact length");
+    BytesN::from_array(env, &arr)
+}
+
+fn real_zk_vk(env: &Env) -> (BytesN<32>, Groth16Vk) {
+    let mut ic = Vec::new(env);
+    for pt_hex in ZK_VK_IC_HEX {
+        ic.push_back(bytesn_from_hex::<64>(env, pt_hex));
+    }
+    let vk = Groth16Vk {
+        alpha_g1: bytesn_from_hex::<64>(env, ZK_VK_ALPHA_G1_HEX),
+        beta_g2: bytesn_from_hex::<128>(env, ZK_VK_BETA_G2_HEX),
+        gamma_g2: bytesn_from_hex::<128>(env, ZK_VK_GAMMA_G2_HEX),
+        delta_g2: bytesn_from_hex::<128>(env, ZK_VK_DELTA_G2_HEX),
+        ic,
+    };
+    let root = bytesn_from_hex::<32>(env, ZK_POLICY_ROOT_HEX);
+    (root, vk)
+}
+
+fn real_zk_proof(env: &Env) -> ZkBlindProof {
+    ZkBlindProof {
+        pi_a: bytesn_from_hex::<64>(env, ZK_PROOF_PI_A_HEX),
+        pi_b: bytesn_from_hex::<128>(env, ZK_PROOF_PI_B_HEX),
+        pi_c: bytesn_from_hex::<64>(env, ZK_PROOF_PI_C_HEX),
+    }
 }
 
 fn make_transfer_context(
@@ -99,14 +137,14 @@ fn sign_delegate_ed25519(
 fn test_constructor_rejects_invalid_ml_dsa_key_len() {
     let env = Env::default();
     let short_pk = Bytes::from_slice(&env, &[0u8; 64]);
-    let _ = env.register(BellVault, (short_pk,));
+    let _ = env.register(BellVault, (short_pk, Option::<Address>::None));
 }
 
 #[test]
 fn test_master_ml_dsa_65_verifies_real_fips204_signature_and_authorizes_transfer_and_admin() {
     let env = Env::default();
     let (vault_id, client) = setup_vault(&env);
-    assert_eq!(client.version(), 1);
+    assert_eq!(client.version(), 2);
     assert!(!client.is_frozen());
     assert_eq!(client.get_pq_root().len(), 1952);
 
@@ -732,4 +770,386 @@ fn test_cap71_delegate_rejects_ed25519_cross_mode_bypass() {
         &vec![&env, ctx2],
     );
     assert!(res2.is_err());
+}
+
+#[contracttype]
+#[derive(Clone)]
+enum MockFactoryKey {
+    Emergency,
+}
+
+#[contract]
+struct MockFactory;
+
+#[contractimpl]
+impl MockFactory {
+    pub fn set_quantum_emergency(env: Env, value: bool) {
+        env.storage()
+            .instance()
+            .set(&MockFactoryKey::Emergency, &value);
+    }
+
+    pub fn is_quantum_emergency(env: Env) -> bool {
+        env.storage()
+            .instance()
+            .get(&MockFactoryKey::Emergency)
+            .unwrap_or(false)
+    }
+}
+
+#[test]
+fn test_zk_blind_policy_verifies_real_snarkjs_groth16_proof_in_check_auth() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+
+    let recipient = Address::from_str(&env, ZK_RECIPIENT_STRKEY);
+    let token = Address::from_str(&env, ZK_TOKEN_STRKEY);
+    let payload_bytes = bytesn_from_hex::<32>(&env, ZK_PAYLOAD_32_HEX);
+    #[allow(deprecated)]
+    let payload_hash = <Hash<32> as soroban_sdk::TryFromValForCheckAuthPayload<Env, Val>>::try_from_val_for_check_auth_payload(
+        &env,
+        &payload_bytes.to_val(),
+    )
+    .expect("construct Hash<32> for test");
+
+    // Exact bit-for-bit cross-platform field encoding checks against circuits/zk_test_vector.json
+    assert_eq!(
+        zk::address_to_bn254_fr(&env, &recipient).to_bytes(),
+        bytesn_from_hex::<32>(&env, ZK_RECIPIENT_FIELD_HEX)
+    );
+    assert_eq!(
+        zk::address_to_bn254_fr(&env, &token).to_bytes(),
+        bytesn_from_hex::<32>(&env, ZK_TOKEN_FIELD_HEX)
+    );
+    assert_eq!(
+        zk::payload_to_bn254_fr(&env, &payload_hash).to_bytes(),
+        bytesn_from_hex::<32>(&env, ZK_PAYLOAD_FIELD_HEX)
+    );
+
+    let (root, vk) = real_zk_vk(&env);
+    client.set_blind_policy(&root, &vk, &true);
+    let stored = client.get_blind_policy().expect("blind policy stored");
+    assert!(stored.enabled);
+    assert_eq!(stored.policy_root, root);
+
+    let proof = real_zk_proof(&env);
+    let sig_val: Val = VaultSignature::ZkBlindPolicy(proof).into_val(&env);
+    let ctx = make_transfer_context(&env, &token, &vault_id, &recipient, ZK_AMOUNT);
+
+    let res = env.try_invoke_contract_check_auth::<VaultError>(
+        &vault_id,
+        &payload_bytes,
+        sig_val,
+        &vec![&env, ctx],
+    );
+    assert!(res.is_ok(), "real snarkjs Groth16 proof must verify: {:?}", res);
+
+    // MuxedAddress wrapping the same base recipient must also verify
+    let muxed = MuxedAddress::new(recipient, 402_007);
+    let muxed_ctx = make_muxed_transfer_context(&env, &token, &vault_id, &muxed, ZK_AMOUNT);
+    let res_muxed = env.try_invoke_contract_check_auth::<VaultError>(
+        &vault_id,
+        &payload_bytes,
+        sig_val,
+        &vec![&env, muxed_ctx],
+    );
+    assert!(res_muxed.is_ok());
+}
+
+#[test]
+fn test_zk_blind_policy_rejects_tampered_amount_recipient_or_payload() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+
+    let (root, vk) = real_zk_vk(&env);
+    client.set_blind_policy(&root, &vk, &true);
+
+    let recipient = Address::from_str(&env, ZK_RECIPIENT_STRKEY);
+    let token = Address::from_str(&env, ZK_TOKEN_STRKEY);
+    let other_recipient = Address::generate(&env);
+    let payload_bytes = bytesn_from_hex::<32>(&env, ZK_PAYLOAD_32_HEX);
+    let bad_payload = BytesN::from_array(&env, &[0x43u8; 32]);
+    let sig_val: Val = VaultSignature::ZkBlindPolicy(real_zk_proof(&env)).into_val(&env);
+
+    // Tampered amount
+    let ctx_bad_amt = make_transfer_context(&env, &token, &vault_id, &recipient, ZK_AMOUNT + 1);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &payload_bytes,
+            sig_val,
+            &vec![&env, ctx_bad_amt],
+        ),
+        Err(Ok(VaultError::InvalidZkProof))
+    );
+
+    // Tampered recipient
+    let ctx_bad_rcpt = make_transfer_context(&env, &token, &vault_id, &other_recipient, ZK_AMOUNT);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &payload_bytes,
+            sig_val,
+            &vec![&env, ctx_bad_rcpt],
+        ),
+        Err(Ok(VaultError::InvalidZkProof))
+    );
+
+    // Tampered payload
+    let ctx_ok = make_transfer_context(&env, &token, &vault_id, &recipient, ZK_AMOUNT);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &bad_payload,
+            sig_val,
+            &vec![&env, ctx_ok],
+        ),
+        Err(Ok(VaultError::InvalidZkProof))
+    );
+}
+
+#[test]
+fn test_zk_blind_policy_rejects_vault_admin_self_call() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+
+    let (root, vk) = real_zk_vk(&env);
+    client.set_blind_policy(&root, &vk, &true);
+
+    let payload_bytes = bytesn_from_hex::<32>(&env, ZK_PAYLOAD_32_HEX);
+    let sig_val: Val = VaultSignature::ZkBlindPolicy(real_zk_proof(&env)).into_val(&env);
+    let self_call = Context::Contract(ContractContext {
+        contract: vault_id.clone(),
+        fn_name: Symbol::new(&env, "set_frozen"),
+        args: vec![&env, false.into_val(&env)],
+    });
+
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &payload_bytes,
+            sig_val,
+            &vec![&env, self_call],
+        ),
+        Err(Ok(VaultError::SelfCallRequiresMaster))
+    );
+}
+
+#[test]
+fn test_zk_blind_policy_rejects_multi_recipient_batch() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+
+    let (root, vk) = real_zk_vk(&env);
+    client.set_blind_policy(&root, &vk, &true);
+
+    let recipient = Address::from_str(&env, ZK_RECIPIENT_STRKEY);
+    let other_recipient = Address::generate(&env);
+    let token = Address::from_str(&env, ZK_TOKEN_STRKEY);
+    let payload_bytes = bytesn_from_hex::<32>(&env, ZK_PAYLOAD_32_HEX);
+    let sig_val: Val = VaultSignature::ZkBlindPolicy(real_zk_proof(&env)).into_val(&env);
+
+    let ctx1 = make_transfer_context(&env, &token, &vault_id, &recipient, ZK_AMOUNT / 2);
+    let ctx2 = make_transfer_context(&env, &token, &vault_id, &other_recipient, ZK_AMOUNT / 2);
+
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &payload_bytes,
+            sig_val,
+            &vec![&env, ctx1, ctx2],
+        ),
+        Err(Ok(VaultError::UnauthorizedContext))
+    );
+}
+
+#[test]
+fn test_quantum_canary_trip_pays_bounty_kills_ed25519_and_zk_while_mldsa65_survives() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer);
+    let sac_admin = soroban_sdk::token::StellarAssetClient::new(&env, &sac.address());
+    let sac_token = soroban_sdk::token::TokenClient::new(&env, &sac.address());
+    sac_admin.mint(&vault_id, &100_0000000);
+
+    let canary_sk = SigningKey::from_bytes(&[0xaa; 32]);
+    let canary_pk = BytesN::from_array(&env, &canary_sk.verifying_key().to_bytes());
+    let canary_sig = BytesN::from_array(&env, &canary_sk.sign(CANARY_DOMAIN_MSG).to_bytes());
+    let claimant = Address::generate(&env);
+
+    client.configure_quantum_canary(&canary_pk, &sac.address(), &25_0000000);
+    assert!(!client.is_quantum_emergency());
+
+    // Configure classical delegate + ZK blind policy before Q-Day
+    let del_sk = SigningKey::from_bytes(&[0xbb; 32]);
+    let del_pk = BytesN::from_array(&env, &del_sk.verifying_key().to_bytes());
+    let del_addr = Address::generate(&env);
+    let vendor = Address::generate(&env);
+    client.set_delegate(
+        &del_addr,
+        &del_pk,
+        &String::from_str(&env, "Ops"),
+        &sac.address(),
+        &10_0000000,
+        &50_0000000,
+        &vec![&env, vendor.clone()],
+        &0,
+    );
+    let (root, vk) = real_zk_vk(&env);
+    client.set_blind_policy(&root, &vk, &true);
+
+    // Permissionless canary trip pays full bounty and locks down vault
+    let paid = client.trip_quantum_canary(&claimant, &canary_sig);
+    assert_eq!(paid, 25_0000000);
+    assert_eq!(sac_token.balance(&claimant), 25_0000000);
+    assert_eq!(sac_token.balance(&vault_id), 75_0000000);
+    assert!(client.is_quantum_emergency());
+    let cfg = client.get_quantum_canary().expect("canary config");
+    assert!(cfg.tripped);
+    assert_eq!(cfg.claimant, Some(claimant.clone()));
+
+    // Double-trip rejected
+    assert_eq!(
+        client.try_trip_quantum_canary(&claimant, &canary_sig),
+        Err(Ok(VaultError::CanaryAlreadyTripped))
+    );
+
+    // Reconfiguring canary cannot un-trip
+    client.configure_quantum_canary(&canary_pk, &sac.address(), &10);
+    assert!(client.get_quantum_canary().unwrap().tripped);
+
+    // Classical Ed25519 delegate killed FIRST
+    let payload = [0x55u8; 32];
+    let del_sig = sign_delegate_ed25519(&env, &del_sk, &del_addr, &payload);
+    let del_ctx = make_transfer_context(&env, &sac.address(), &vault_id, &vendor, 1_0000000);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &BytesN::from_array(&env, &payload),
+            del_sig,
+            &vec![&env, del_ctx],
+        ),
+        Err(Ok(VaultError::QuantumEmergencyPqOnly))
+    );
+
+    // ZK blind policy killed FIRST
+    let zk_payload = bytesn_from_hex::<32>(&env, ZK_PAYLOAD_32_HEX);
+    let zk_token = Address::from_str(&env, ZK_TOKEN_STRKEY);
+    let zk_rcpt = Address::from_str(&env, ZK_RECIPIENT_STRKEY);
+    let zk_sig: Val = VaultSignature::ZkBlindPolicy(real_zk_proof(&env)).into_val(&env);
+    let zk_ctx = make_transfer_context(&env, &zk_token, &vault_id, &zk_rcpt, ZK_AMOUNT);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &zk_payload,
+            zk_sig,
+            &vec![&env, zk_ctx],
+        ),
+        Err(Ok(VaultError::QuantumEmergencyPqOnly))
+    );
+
+    // Master ML-DSA-65 SURVIVES Q-Day lockdown!
+    let master_sig: Val =
+        VaultSignature::MasterMlDsa65(sig_bytes(&env, NOBLE_SIG_HEX)).into_val(&env);
+    let sweep_ctx = make_transfer_context(&env, &sac.address(), &vault_id, &vendor, 75_0000000);
+    let res_master = env.try_invoke_contract_check_auth::<VaultError>(
+        &vault_id,
+        &BytesN::from_array(&env, &PAYLOAD_32),
+        master_sig,
+        &vec![&env, sweep_ctx],
+    );
+    assert!(res_master.is_ok());
+}
+
+#[test]
+fn test_quantum_canary_still_locks_down_when_vault_balance_below_bounty() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer);
+    let sac_admin = soroban_sdk::token::StellarAssetClient::new(&env, &sac.address());
+    let sac_token = soroban_sdk::token::TokenClient::new(&env, &sac.address());
+    sac_admin.mint(&vault_id, &3);
+
+    let canary_sk = SigningKey::from_bytes(&[0xcc; 32]);
+    let canary_pk = BytesN::from_array(&env, &canary_sk.verifying_key().to_bytes());
+    let canary_sig = BytesN::from_array(&env, &canary_sk.sign(CANARY_DOMAIN_MSG).to_bytes());
+    let claimant = Address::generate(&env);
+
+    client.configure_quantum_canary(&canary_pk, &sac.address(), &10);
+    let paid = client.trip_quantum_canary(&claimant, &canary_sig);
+    assert_eq!(paid, 3);
+    assert_eq!(sac_token.balance(&claimant), 3);
+    assert_eq!(sac_token.balance(&vault_id), 0);
+    assert!(client.is_quantum_emergency());
+}
+
+#[test]
+fn test_factory_global_quantum_canary_locks_down_deployed_vaults() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let factory_id = env.register(MockFactory, ());
+    let factory_client = MockFactoryClient::new(&env, &factory_id);
+    let pk = pk_bytes(&env, NOBLE_PK_HEX);
+    let vault_id = env.register(BellVault, (pk, Some(factory_id.clone())));
+    let vault_client = BellVaultClient::new(&env, &vault_id);
+
+    assert_eq!(vault_client.get_factory(), Some(factory_id));
+    assert!(!vault_client.is_quantum_emergency());
+
+    // Set up an Ed25519 delegate
+    let token = Address::generate(&env);
+    let del_sk = SigningKey::from_bytes(&[0xdd; 32]);
+    let del_pk = BytesN::from_array(&env, &del_sk.verifying_key().to_bytes());
+    let del_addr = Address::generate(&env);
+    let vendor = Address::generate(&env);
+    vault_client.set_delegate(
+        &del_addr,
+        &del_pk,
+        &String::from_str(&env, "Ops"),
+        &token,
+        &100,
+        &500,
+        &vec![&env, vendor.clone()],
+        &0,
+    );
+
+    // Flip factory global canary
+    factory_client.set_quantum_emergency(&true);
+    assert!(vault_client.is_quantum_emergency());
+
+    let payload = [0x66u8; 32];
+    let del_sig = sign_delegate_ed25519(&env, &del_sk, &del_addr, &payload);
+    let ctx = make_transfer_context(&env, &token, &vault_id, &vendor, 10);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &BytesN::from_array(&env, &payload),
+            del_sig,
+            &vec![&env, ctx.clone()],
+        ),
+        Err(Ok(VaultError::QuantumEmergencyPqOnly))
+    );
+
+    // Master ML-DSA-65 still survives global factory Q-Day!
+    let master_sig: Val =
+        VaultSignature::MasterMlDsa65(sig_bytes(&env, NOBLE_SIG_HEX)).into_val(&env);
+    assert!(env
+        .try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &BytesN::from_array(&env, &PAYLOAD_32),
+            master_sig,
+            &vec![&env, ctx],
+        )
+        .is_ok());
 }

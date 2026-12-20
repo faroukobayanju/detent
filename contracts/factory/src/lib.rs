@@ -12,12 +12,14 @@ const TTL_THRESHOLD: u32 = 17_280;
 const TTL_EXTEND_TO: u32 = 518_400;
 const ML_DSA_65_PK_LEN: u32 = 1952;
 const MAX_LIST_VAULTS: u32 = 50;
+pub const GLOBAL_CANARY_DOMAIN_MSG: &[u8] = b"BELLVAULT-GLOBAL-QDAY-CANARY-V1";
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum FactoryError {
     InvalidPqKeyLength = 1,
+    CanaryAlreadyTripped = 2,
 }
 
 #[contracttype]
@@ -27,6 +29,8 @@ enum DataKey {
     VaultWasmHash,
     VaultCount,
     VaultByIndex(u32),
+    GlobalCanaryPk,
+    QuantumEmergency,
 }
 
 #[contractevent]
@@ -36,22 +40,75 @@ pub struct VaultDeployed {
     pub salt: BytesN<32>,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GlobalQuantumCanaryTripped {
+    pub tripped_at: u64,
+}
+
 #[contract]
 pub struct BellVaultFactory;
 
 #[contractimpl]
 impl BellVaultFactory {
-    pub fn __constructor(env: Env, admin: Address, vault_wasm_hash: BytesN<32>) {
+    pub fn __constructor(
+        env: Env,
+        admin: Address,
+        vault_wasm_hash: BytesN<32>,
+        global_canary_pk: BytesN<32>,
+    ) {
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage()
             .instance()
             .set(&DataKey::VaultWasmHash, &vault_wasm_hash);
         env.storage().instance().set(&DataKey::VaultCount, &0u32);
+        env.storage()
+            .instance()
+            .set(&DataKey::GlobalCanaryPk, &global_canary_pk);
+        env.storage()
+            .instance()
+            .set(&DataKey::QuantumEmergency, &false);
         extend_instance(&env);
     }
 
     pub fn version(_env: Env) -> u32 {
-        1
+        2
+    }
+
+    pub fn global_canary_pk(env: Env) -> BytesN<32> {
+        env.storage()
+            .instance()
+            .get(&DataKey::GlobalCanaryPk)
+            .expect("factory uninitialized")
+    }
+
+    pub fn is_quantum_emergency(env: Env) -> bool {
+        env.storage()
+            .instance()
+            .get(&DataKey::QuantumEmergency)
+            .unwrap_or(false)
+    }
+
+    /// Permissionlessly trips the global Q-Day canary across all vaults deployed by this factory.
+    pub fn trip_global_canary(env: Env, signature: BytesN<64>) -> Result<(), FactoryError> {
+        if Self::is_quantum_emergency(env.clone()) {
+            return Err(FactoryError::CanaryAlreadyTripped);
+        }
+        let pk = Self::global_canary_pk(env.clone());
+        let msg = Bytes::from_slice(&env, GLOBAL_CANARY_DOMAIN_MSG);
+        env.crypto().ed25519_verify(&pk, &msg, &signature);
+
+        env.storage()
+            .instance()
+            .set(&DataKey::QuantumEmergency, &true);
+        extend_instance(&env);
+
+        GlobalQuantumCanaryTripped {
+            tripped_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+
+        Ok(())
     }
 
     pub fn vault_wasm_hash(env: Env) -> BytesN<32> {
@@ -106,7 +163,7 @@ impl BellVaultFactory {
             .with_current_contract(bound_salt.clone())
             .deploy_contract(
                 soroban_sdk::ContractExecutable::Wasm(wasm_hash),
-                (ml_dsa_pub_key,),
+                (ml_dsa_pub_key, Some(env.current_contract_address())),
             );
 
         let idx = Self::vault_count(env.clone());
