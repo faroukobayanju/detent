@@ -5,7 +5,10 @@ use crate::{
     errors::VaultError,
     policy::evaluate_delegate_batch,
     storage,
-    types::{VaultSignature, ML_DSA_65_SIG_LEN, ML_DSA_CONTEXT},
+    types::{
+        SpendWindow, VaultSignature, ML_DSA_65_PK_LEN, ML_DSA_65_SIG_LEN, ML_DSA_87_PK_LEN,
+        ML_DSA_87_SIG_LEN, ML_DSA_CONTEXT, ROLLING_WINDOW_SECS,
+    },
     zk,
 };
 
@@ -22,14 +25,41 @@ pub fn verify_auth(
             if sig_bytes.len() != ML_DSA_65_SIG_LEN {
                 return Err(VaultError::InvalidPqSignatureLength);
             }
+            let pk_bytes = storage::get_pq_root(env);
+            if pk_bytes.len() != ML_DSA_65_PK_LEN {
+                return Err(VaultError::InvalidPqKeyLength);
+            }
+            let pk: BytesN<1952> = pk_bytes
+                .try_into()
+                .map_err(|_| VaultError::InvalidPqKeyLength)?;
             let sig_arr: BytesN<3309> = sig_bytes
                 .try_into()
                 .map_err(|_| VaultError::InvalidPqSignatureLength)?;
-            let pk = storage::get_pq_root(env);
             let ctx = Bytes::from_slice(env, ML_DSA_CONTEXT);
             // Panics (traps host) on invalid signature; succeeds with () on valid FIPS 204 proof.
             env.crypto()
                 .ml_dsa_65_verify(&pk, &payload_bytes, &sig_arr, &ctx);
+            storage::extend_instance(env);
+            Ok(())
+        }
+        VaultSignature::MasterMlDsa87(sig_bytes) => {
+            if sig_bytes.len() != ML_DSA_87_SIG_LEN {
+                return Err(VaultError::InvalidPqSignatureLength);
+            }
+            let pk_bytes = storage::get_pq_root(env);
+            if pk_bytes.len() != ML_DSA_87_PK_LEN {
+                return Err(VaultError::InvalidPqKeyLength);
+            }
+            let pk: BytesN<2592> = pk_bytes
+                .try_into()
+                .map_err(|_| VaultError::InvalidPqKeyLength)?;
+            let sig_arr: BytesN<4627> = sig_bytes
+                .try_into()
+                .map_err(|_| VaultError::InvalidPqSignatureLength)?;
+            let ctx = Bytes::from_slice(env, ML_DSA_CONTEXT);
+            // Panics (traps host) on invalid signature; succeeds with () on valid CNSA 2.0 FIPS 204 proof.
+            env.crypto()
+                .ml_dsa_87_verify(&pk, &payload_bytes, &sig_arr, &ctx);
             storage::extend_instance(env);
             Ok(())
         }
@@ -87,7 +117,7 @@ pub fn verify_auth(
             let config =
                 storage::get_blind_policy(env).ok_or(VaultError::BlindPolicyNotConfigured)?;
             let vault_addr = env.current_contract_address();
-            zk::verify_blind_policy_batch(
+            let batch_total = zk::verify_blind_policy_batch(
                 env,
                 &config,
                 &signature_payload,
@@ -95,6 +125,30 @@ pub fn verify_auth(
                 &vault_addr,
                 &auth_contexts,
             )?;
+            if config.daily_limit > 0 {
+                let window = storage::get_blind_spend_window(env);
+                let now = env.ledger().timestamp();
+                let (window_start, current_spent) = if window.window_start == 0
+                    || now >= window.window_start.saturating_add(ROLLING_WINDOW_SECS)
+                {
+                    (now, 0i128)
+                } else {
+                    (window.window_start, window.window_spent)
+                };
+                let new_spent = current_spent
+                    .checked_add(batch_total)
+                    .ok_or(VaultError::DailyLimitExceeded)?;
+                if new_spent > config.daily_limit {
+                    return Err(VaultError::DailyLimitExceeded);
+                }
+                storage::set_blind_spend_window(
+                    env,
+                    &SpendWindow {
+                        window_start,
+                        window_spent: new_spent,
+                    },
+                );
+            }
             storage::extend_blind_policy_ttl(env);
             storage::extend_instance(env);
             Ok(())

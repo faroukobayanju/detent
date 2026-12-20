@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address, BytesN, Env, Vec};
+use soroban_sdk::{contracttype, Address, Bytes, Env, Vec};
 
 use crate::types::{
     BlindPolicyConfig, DelegatePolicy, PocketConfig, QuantumCanaryConfig, SpendWindow,
@@ -20,6 +20,7 @@ pub enum DataKey {
     PocketList,
     Factory,
     BlindPolicy,
+    BlindSpend,
     QuantumCanary,
     QuantumEmergency,
 }
@@ -36,12 +37,12 @@ fn extend_persistent(env: &Env, key: &DataKey) {
         .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
-pub fn set_pq_root(env: &Env, pk: &BytesN<1952>) {
+pub fn set_pq_root(env: &Env, pk: &Bytes) {
     env.storage().instance().set(&DataKey::PqRoot, pk);
     extend_instance(env);
 }
 
-pub fn get_pq_root(env: &Env) -> BytesN<1952> {
+pub fn get_pq_root(env: &Env) -> Bytes {
     env.storage()
         .instance()
         .get(&DataKey::PqRoot)
@@ -180,6 +181,23 @@ pub fn extend_blind_policy_ttl(env: &Env) {
     if env.storage().persistent().has(&key) {
         extend_persistent(env, &key);
     }
+}
+
+pub fn get_blind_spend_window(env: &Env) -> SpendWindow {
+    env.storage()
+        .persistent()
+        .get(&DataKey::BlindSpend)
+        .unwrap_or(SpendWindow {
+            window_start: 0,
+            window_spent: 0,
+        })
+}
+
+pub fn set_blind_spend_window(env: &Env, window: &SpendWindow) {
+    let key = DataKey::BlindSpend;
+    env.storage().persistent().set(&key, window);
+    extend_persistent(env, &key);
+    extend_instance(env);
 }
 
 pub fn set_quantum_canary(env: &Env, config: &QuantumCanaryConfig) {

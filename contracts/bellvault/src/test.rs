@@ -144,7 +144,8 @@ fn test_constructor_rejects_invalid_ml_dsa_key_len() {
 fn test_master_ml_dsa_65_verifies_real_fips204_signature_and_authorizes_transfer_and_admin() {
     let env = Env::default();
     let (vault_id, client) = setup_vault(&env);
-    assert_eq!(client.version(), 2);
+    assert_eq!(client.version(), 3);
+    assert_eq!(client.get_pq_level(), 65);
     assert!(!client.is_frozen());
     assert_eq!(client.get_pq_root().len(), 1952);
 
@@ -828,7 +829,7 @@ fn test_zk_blind_policy_verifies_real_snarkjs_groth16_proof_in_check_auth() {
     );
 
     let (root, vk) = real_zk_vk(&env);
-    client.set_blind_policy(&root, &vk, &true);
+    client.set_blind_policy(&root, &vk, &true, &0);
     let stored = client.get_blind_policy().expect("blind policy stored");
     assert!(stored.enabled);
     assert_eq!(stored.policy_root, root);
@@ -864,7 +865,7 @@ fn test_zk_blind_policy_rejects_tampered_amount_recipient_or_payload() {
     let (vault_id, client) = setup_vault(&env);
 
     let (root, vk) = real_zk_vk(&env);
-    client.set_blind_policy(&root, &vk, &true);
+    client.set_blind_policy(&root, &vk, &true, &0);
 
     let recipient = Address::from_str(&env, ZK_RECIPIENT_STRKEY);
     let token = Address::from_str(&env, ZK_TOKEN_STRKEY);
@@ -917,7 +918,7 @@ fn test_zk_blind_policy_rejects_vault_admin_self_call() {
     let (vault_id, client) = setup_vault(&env);
 
     let (root, vk) = real_zk_vk(&env);
-    client.set_blind_policy(&root, &vk, &true);
+    client.set_blind_policy(&root, &vk, &true, &0);
 
     let payload_bytes = bytesn_from_hex::<32>(&env, ZK_PAYLOAD_32_HEX);
     let sig_val: Val = VaultSignature::ZkBlindPolicy(real_zk_proof(&env)).into_val(&env);
@@ -945,7 +946,7 @@ fn test_zk_blind_policy_rejects_multi_recipient_batch() {
     let (vault_id, client) = setup_vault(&env);
 
     let (root, vk) = real_zk_vk(&env);
-    client.set_blind_policy(&root, &vk, &true);
+    client.set_blind_policy(&root, &vk, &true, &0);
 
     let recipient = Address::from_str(&env, ZK_RECIPIENT_STRKEY);
     let other_recipient = Address::generate(&env);
@@ -1003,7 +1004,7 @@ fn test_quantum_canary_trip_pays_bounty_kills_ed25519_and_zk_while_mldsa65_survi
         &0,
     );
     let (root, vk) = real_zk_vk(&env);
-    client.set_blind_policy(&root, &vk, &true);
+    client.set_blind_policy(&root, &vk, &true, &0);
 
     // Permissionless canary trip pays full bounty and locks down vault
     let paid = client.trip_quantum_canary(&claimant, &canary_sig);
@@ -1149,6 +1150,117 @@ fn test_factory_global_quantum_canary_locks_down_deployed_vaults() {
             &vault_id,
             &BytesN::from_array(&env, &PAYLOAD_32),
             master_sig,
+            &vec![&env, ctx],
+        )
+        .is_ok());
+}
+
+#[test]
+fn test_master_ml_dsa_87_cnsa_2_verify_and_rotation() {
+    use crate::test_vector_mldsa87::{ML_DSA_87_PAYLOAD_32, ML_DSA_87_PK_HEX, ML_DSA_87_SIG_HEX};
+
+    let env = Env::default();
+    env.mock_all_auths();
+    let (vault_id, client) = setup_vault(&env);
+    assert_eq!(client.get_pq_level(), 65);
+
+    let token = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let ctx = make_transfer_context(&env, &token, &vault_id, &recipient, 1_0000000);
+
+    // Rotate live vault root from ML-DSA-65 (1,952B) -> CNSA 2.0 ML-DSA-87 (2,592B)
+    let pk87 = pk_bytes(&env, ML_DSA_87_PK_HEX);
+    assert_eq!(pk87.len(), 2592);
+    client.rotate_pq_root(&pk87);
+    assert_eq!(client.get_pq_level(), 87);
+    assert_eq!(client.get_pq_root(), pk87);
+
+    // Old ML-DSA-65 signature is rejected with InvalidPqKeyLength
+    let old_sig: Val = VaultSignature::MasterMlDsa65(sig_bytes(&env, NOBLE_SIG_HEX)).into_val(&env);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &BytesN::from_array(&env, &PAYLOAD_32),
+            old_sig,
+            &vec![&env, ctx.clone()],
+        ),
+        Err(Ok(VaultError::InvalidPqKeyLength))
+    );
+
+    // Wrong ML-DSA-87 signature length rejected
+    let short_sig: Val =
+        VaultSignature::MasterMlDsa87(Bytes::from_slice(&env, &[0u8; 3309])).into_val(&env);
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &BytesN::from_array(&env, &ML_DSA_87_PAYLOAD_32),
+            short_sig,
+            &vec![&env, ctx.clone()],
+        ),
+        Err(Ok(VaultError::InvalidPqSignatureLength))
+    );
+
+    // Real FIPS 204 ML-DSA-87 signature (4,627 bytes) passes native CAP-87 verification!
+    let valid_sig87: Val =
+        VaultSignature::MasterMlDsa87(sig_bytes(&env, ML_DSA_87_SIG_HEX)).into_val(&env);
+    assert!(env
+        .try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &BytesN::from_array(&env, &ML_DSA_87_PAYLOAD_32),
+            valid_sig87,
+            &vec![&env, ctx],
+        )
+        .is_ok());
+}
+
+#[test]
+fn test_zk_blind_policy_enforces_rolling_24h_daily_limit_and_resets() {
+    use soroban_sdk::testutils::Ledger as _;
+
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(1_766_000_000);
+    let (vault_id, client) = setup_vault(&env);
+
+    // Set daily_limit = ZK_AMOUNT (allows 1 full payout per 24h, blocks a 2nd!)
+    let (root, vk) = real_zk_vk(&env);
+    client.set_blind_policy(&root, &vk, &true, &ZK_AMOUNT);
+
+    let recipient = Address::from_str(&env, ZK_RECIPIENT_STRKEY);
+    let token = Address::from_str(&env, ZK_TOKEN_STRKEY);
+    let payload_bytes = bytesn_from_hex::<32>(&env, ZK_PAYLOAD_32_HEX);
+    let ctx = make_transfer_context(&env, &token, &vault_id, &recipient, ZK_AMOUNT);
+    let sig_val: Val = VaultSignature::ZkBlindPolicy(real_zk_proof(&env)).into_val(&env);
+
+    // First payout succeeds and records spend window
+    assert!(env
+        .try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &payload_bytes,
+            sig_val,
+            &vec![&env, ctx.clone()],
+        )
+        .is_ok());
+    assert_eq!(client.get_blind_spend_window().window_spent, ZK_AMOUNT);
+
+    // Second payout inside the same 24h window hits DailyLimitExceeded (#12)
+    assert_eq!(
+        env.try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &payload_bytes,
+            sig_val,
+            &vec![&env, ctx.clone()],
+        ),
+        Err(Ok(VaultError::DailyLimitExceeded))
+    );
+
+    // Advance 86,400 seconds -> rolling 24h window resets and payout succeeds again!
+    env.ledger().set_timestamp(1_766_000_000 + 86_400);
+    assert!(env
+        .try_invoke_contract_check_auth::<VaultError>(
+            &vault_id,
+            &payload_bytes,
+            sig_val,
             &vec![&env, ctx],
         )
         .is_ok());

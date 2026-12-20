@@ -11,6 +11,7 @@ use soroban_sdk::{
 const TTL_THRESHOLD: u32 = 17_280;
 const TTL_EXTEND_TO: u32 = 518_400;
 const ML_DSA_65_PK_LEN: u32 = 1952;
+const ML_DSA_87_PK_LEN: u32 = 2592;
 const MAX_LIST_VAULTS: u32 = 50;
 pub const GLOBAL_CANARY_DOMAIN_MSG: &[u8] = b"BELLVAULT-GLOBAL-QDAY-CANARY-V1";
 
@@ -72,7 +73,7 @@ impl BellVaultFactory {
     }
 
     pub fn version(_env: Env) -> u32 {
-        2
+        3
     }
 
     pub fn global_canary_pk(env: Env) -> BytesN<32> {
@@ -149,7 +150,8 @@ impl BellVaultFactory {
         salt: BytesN<32>,
         ml_dsa_pub_key: Bytes,
     ) -> Result<Address, FactoryError> {
-        if ml_dsa_pub_key.len() != ML_DSA_65_PK_LEN {
+        let pk_len = ml_dsa_pub_key.len();
+        if pk_len != ML_DSA_65_PK_LEN && pk_len != ML_DSA_87_PK_LEN {
             return Err(FactoryError::InvalidPqKeyLength);
         }
         let wasm_hash = Self::vault_wasm_hash(env.clone());

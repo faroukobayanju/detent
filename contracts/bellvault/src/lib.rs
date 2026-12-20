@@ -11,6 +11,8 @@ pub mod zk;
 #[cfg(test)]
 mod test_vectors;
 #[cfg(test)]
+mod test_vector_mldsa87;
+#[cfg(test)]
 mod test;
 
 use soroban_sdk::{
@@ -24,7 +26,7 @@ use crate::{
     errors::VaultError,
     types::{
         BlindPolicyConfig, DelegateCredential, DelegatePolicy, Groth16Vk, PocketConfig,
-        QuantumCanaryConfig, SpendWindow, VaultSignature, ML_DSA_65_PK_LEN,
+        QuantumCanaryConfig, SpendWindow, VaultSignature, ML_DSA_65_PK_LEN, ML_DSA_87_PK_LEN,
     },
 };
 
@@ -33,20 +35,18 @@ pub struct BellVault;
 
 #[contractimpl]
 impl BellVault {
-    /// Initializes a BellVault with a NIST FIPS 204 ML-DSA-65 public key (1,952 bytes)
-    /// and an optional parent `BellVaultFactory` address for global Q-Day canary propagation.
+    /// Initializes a BellVault with a NIST FIPS 204 ML-DSA-65 (1,952 bytes) or
+    /// CNSA 2.0 ML-DSA-87 (2,592 bytes) public key and an optional parent `BellVaultFactory`.
     pub fn __constructor(
         env: Env,
         ml_dsa_pub_key: Bytes,
         factory: Option<Address>,
     ) -> Result<(), VaultError> {
-        if ml_dsa_pub_key.len() != ML_DSA_65_PK_LEN {
+        let pk_len = ml_dsa_pub_key.len();
+        if pk_len != ML_DSA_65_PK_LEN && pk_len != ML_DSA_87_PK_LEN {
             return Err(VaultError::InvalidPqKeyLength);
         }
-        let pk: BytesN<1952> = ml_dsa_pub_key
-            .try_into()
-            .map_err(|_| VaultError::InvalidPqKeyLength)?;
-        storage::set_pq_root(&env, &pk);
+        storage::set_pq_root(&env, &ml_dsa_pub_key);
         storage::set_frozen(&env, false);
         storage::set_quantum_emergency(&env, false);
         if let Some(factory_addr) = factory {
@@ -56,7 +56,7 @@ impl BellVault {
     }
 
     pub fn version(_env: Env) -> u32 {
-        2
+        3
     }
 
     pub fn get_factory(env: Env) -> Option<Address> {
@@ -64,8 +64,15 @@ impl BellVault {
     }
 
     pub fn get_pq_root(env: Env) -> Bytes {
-        let pk = storage::get_pq_root(&env);
-        Bytes::from_slice(&env, &pk.to_array())
+        storage::get_pq_root(&env)
+    }
+
+    /// Returns the active FIPS 204 ML-DSA parameter set level (`65` or `87`).
+    pub fn get_pq_level(env: Env) -> u32 {
+        match storage::get_pq_root(&env).len() {
+            ML_DSA_87_PK_LEN => 87,
+            _ => 65,
+        }
     }
 
     pub fn is_frozen(env: Env) -> bool {
@@ -78,16 +85,15 @@ impl BellVault {
         storage::set_frozen(&env, frozen);
     }
 
-    /// Rotates the post-quantum ML-DSA-65 root key while preserving the vault's `C...` and all `W...` addresses.
+    /// Rotates the post-quantum root key (ML-DSA-65 1,952B or CNSA 2.0 ML-DSA-87 2,592B)
+    /// while preserving the vault's `C...` and all `W...` addresses.
     pub fn rotate_pq_root(env: Env, new_ml_dsa_pub_key: Bytes) -> Result<(), VaultError> {
         env.current_contract_address().require_auth();
-        if new_ml_dsa_pub_key.len() != ML_DSA_65_PK_LEN {
+        let pk_len = new_ml_dsa_pub_key.len();
+        if pk_len != ML_DSA_65_PK_LEN && pk_len != ML_DSA_87_PK_LEN {
             return Err(VaultError::InvalidPqKeyLength);
         }
-        let pk: BytesN<1952> = new_ml_dsa_pub_key
-            .try_into()
-            .map_err(|_| VaultError::InvalidPqKeyLength)?;
-        storage::set_pq_root(&env, &pk);
+        storage::set_pq_root(&env, &new_ml_dsa_pub_key);
         Ok(())
     }
 
@@ -229,21 +235,27 @@ impl BellVault {
         out
     }
 
-    /// Configures or updates the BN254 Groth16 blind policy verifier. Requires MasterMlDsa65 auth.
+    /// Configures or updates the BN254 Groth16 blind policy verifier. Requires Master ML-DSA auth.
+    /// `daily_limit` caps total rolling 24h ZK blind-policy payouts (`0` = no daily cap).
     pub fn set_blind_policy(
         env: Env,
         policy_root: BytesN<32>,
         vk: Groth16Vk,
         enabled: bool,
+        daily_limit: i128,
     ) -> Result<(), VaultError> {
         env.current_contract_address().require_auth();
         if vk.ic.len() != zk::GROTH16_IC_LEN {
             return Err(VaultError::InvalidZkProof);
         }
+        if daily_limit < 0 {
+            return Err(VaultError::InvalidAmount);
+        }
         let cfg = BlindPolicyConfig {
             policy_root,
             vk,
             enabled,
+            daily_limit,
         };
         storage::set_blind_policy(&env, &cfg);
         Ok(())
@@ -251,6 +263,10 @@ impl BellVault {
 
     pub fn get_blind_policy(env: Env) -> Option<BlindPolicyConfig> {
         storage::get_blind_policy(&env)
+    }
+
+    pub fn get_blind_spend_window(env: Env) -> SpendWindow {
+        storage::get_blind_spend_window(&env)
     }
 
     /// Configures the vault's Quantum Canary circuit breaker and optional bounty payout.

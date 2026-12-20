@@ -34,6 +34,7 @@ pub fn payload_to_bn254_fr(env: &Env, payload: &Hash<32>) -> Bn254Fr {
 
 /// Verifies a Protocol 25 BN254 Groth16 blind policy proof against the exact batch of
 /// `Context::Contract` token transfers authorized by this `__check_auth` invocation.
+/// Returns the verified `batch_total` so `auth.rs` can enforce an optional rolling 24h cap.
 pub fn verify_blind_policy_batch(
     env: &Env,
     config: &BlindPolicyConfig,
@@ -41,7 +42,7 @@ pub fn verify_blind_policy_batch(
     proof: &ZkBlindProof,
     vault_addr: &Address,
     contexts: &Vec<Context>,
-) -> Result<(), VaultError> {
+) -> Result<i128, VaultError> {
     if !config.enabled {
         return Err(VaultError::BlindPolicyNotConfigured);
     }
@@ -155,5 +156,5 @@ pub fn verify_blind_policy_batch(
         return Err(VaultError::InvalidZkProof);
     }
 
-    Ok(())
+    Ok(batch_total)
 }

@@ -2,6 +2,8 @@ use soroban_sdk::{contracttype, Address, Bytes, BytesN, String, Vec};
 
 pub const ML_DSA_65_PK_LEN: u32 = 1952;
 pub const ML_DSA_65_SIG_LEN: u32 = 3309;
+pub const ML_DSA_87_PK_LEN: u32 = 2592;
+pub const ML_DSA_87_SIG_LEN: u32 = 4627;
 pub const ML_DSA_CONTEXT: &[u8] = b"bellvault-p30-v1";
 pub const CANARY_DOMAIN_MSG: &[u8] = b"BELLVAULT-QDAY-CANARY-V1";
 pub const ROLLING_WINDOW_SECS: u64 = 86_400;
@@ -38,6 +40,8 @@ pub struct BlindPolicyConfig {
     pub policy_root: BytesN<32>,
     pub vk: Groth16Vk,
     pub enabled: bool,
+    /// Optional rolling 24h ceiling in base units across all ZK blind-policy payouts (`0` = no daily cap).
+    pub daily_limit: i128,
 }
 
 #[contracttype]
@@ -56,6 +60,8 @@ pub struct QuantumCanaryConfig {
 pub enum VaultSignature {
     /// Post-quantum FIPS 204 ML-DSA-65 signature (3,309 bytes) verified via CAP-87 host fn.
     MasterMlDsa65(Bytes),
+    /// CNSA 2.0 post-quantum FIPS 204 ML-DSA-87 signature (4,627 bytes) verified via CAP-87 host fn.
+    MasterMlDsa87(Bytes),
     /// Direct Ed25519 delegated signer proof subject to on-chain spending policy.
     DelegateEd25519(DelegateEd25519Sig),
     /// Protocol 27 CAP-71 native delegated signer proof (`env.custom_account().delegate_auth`).
