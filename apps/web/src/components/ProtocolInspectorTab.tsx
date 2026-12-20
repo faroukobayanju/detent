@@ -62,14 +62,14 @@ export function ProtocolInspectorTab({
   const globalCanaryPrefix = testnetDeployments.globalCanaryPkHex.slice(0, 32);
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* CAP-84 W-Address Byte Anatomy */}
-        <section className="bv-card p-5 space-y-4">
+        <section className="dt-panel p-5 space-y-4">
           <div>
-            <h2 className="text-base font-semibold">CAP-84 W… StrKey Byte Anatomy</h2>
-            <p className="mt-0.5 text-xs" style={{ color: "var(--color-muted)" }}>
-              Paste any Protocol 30 muxed contract address (W…) to inspect its 40-byte payload (32B Contract Hash + 8B Big-Endian u64 ID).
+            <h2 className="text-base font-medium">CAP-84 W… StrKey Byte Anatomy</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+              Paste any Protocol 30 muxed contract address (<code>W…</code>) to inspect its 40-byte payload (32B contract hash + 8B big-endian u64 ID).
             </p>
           </div>
 
@@ -77,47 +77,46 @@ export function ProtocolInspectorTab({
             type="text"
             value={inspectInput}
             onChange={(e) => setInspectInput(e.target.value)}
-            className="bv-input font-mono-tabular text-xs"
+            className="dt-input font-mono-tabular text-xs"
             placeholder="Paste a 69-char W… address"
+            aria-label="W-address to decode"
           />
 
           {parseErr ? (
-            <div className="text-xs" style={{ color: "var(--color-danger)" }}>
+            <div className="text-xs" style={{ color: "var(--accent-orange)" }}>
               {parseErr}
             </div>
           ) : (
             anatomy && (
-              <div className="space-y-2.5 text-xs">
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded border p-2.5" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-                    <div style={{ color: "var(--color-muted)" }}>StrKey Prefix</div>
-                    <div className="font-mono-tabular mt-0.5 font-semibold">W (0xb0)</div>
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="dt-panel-inner p-3">
+                    <div style={{ color: "var(--text-muted)" }}>Prefix</div>
+                    <div className="font-mono-tabular mt-1 font-medium">W (0xb0)</div>
                   </div>
-                  <div className="rounded border p-2.5" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-                    <div style={{ color: "var(--color-muted)" }}>Muxed ID (u64)</div>
-                    <div className="font-mono-tabular mt-0.5 font-semibold">#{anatomy.muxedId}</div>
+                  <div className="dt-panel-inner p-3">
+                    <div style={{ color: "var(--text-muted)" }}>Muxed ID</div>
+                    <div className="font-mono-tabular mt-1 font-medium" style={{ color: "var(--accent-cyan)" }}>
+                      #{anatomy.muxedId}
+                    </div>
                   </div>
-                  <div className="rounded border p-2.5" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-                    <div style={{ color: "var(--color-muted)" }}>Payload Size</div>
-                    <div className="font-mono-tabular mt-0.5 font-semibold">40 bytes</div>
+                  <div className="dt-panel-inner p-3">
+                    <div style={{ color: "var(--text-muted)" }}>Payload</div>
+                    <div className="font-mono-tabular mt-1 font-medium">40 bytes</div>
                   </div>
                 </div>
 
-                <div className="rounded border p-3 space-y-1.5" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-                  <div className="font-medium" style={{ color: "var(--color-ink-2)" }}>
-                    Base Vault Contract (C…)
+                <div className="dt-panel-inner p-3.5 space-y-2">
+                  <div style={{ color: "var(--text-muted)" }}>Base Vault Contract (C…)</div>
+                  <div className="font-mono-tabular strkey-wrap" style={{ color: "var(--text-primary)" }}>
+                    {anatomy.contractId}
                   </div>
-                  <div className="font-mono-tabular strkey-wrap">{anatomy.contractId}</div>
-                  <div className="pt-1 font-medium" style={{ color: "var(--color-ink-2)" }}>
-                    32B Contract Hash (hex)
-                  </div>
-                  <div className="font-mono-tabular strkey-wrap" style={{ color: "var(--color-muted)" }}>
+                  <div className="pt-1" style={{ color: "var(--text-muted)" }}>32B Contract Hash (hex)</div>
+                  <div className="font-mono-tabular strkey-wrap text-[11px]" style={{ color: "var(--text-secondary)" }}>
                     0x{anatomy.contractHashHex}
                   </div>
-                  <div className="pt-1 font-medium" style={{ color: "var(--color-ink-2)" }}>
-                    8B Big-Endian Muxed ID (hex)
-                  </div>
-                  <div className="font-mono-tabular" style={{ color: "var(--color-accent)" }}>
+                  <div className="pt-1" style={{ color: "var(--text-muted)" }}>8B Big-Endian Muxed ID (hex)</div>
+                  <div className="font-mono-tabular text-[11px]" style={{ color: "var(--accent-cyan)" }}>
                     0x{anatomy.muxedIdHex}
                   </div>
                 </div>
@@ -127,206 +126,161 @@ export function ProtocolInspectorTab({
         </section>
 
         {/* Live On-Chain Quantum Canary Status */}
-        <section className="bv-card p-5 space-y-4">
+        <section className="dt-panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               {canaryTripped ? (
-                <AlertTriangle className="h-4 w-4" style={{ color: "var(--color-danger)" }} />
+                <AlertTriangle className="h-4 w-4" style={{ color: "var(--accent-orange)" }} />
               ) : (
-                <ShieldCheck className="h-4 w-4" style={{ color: "var(--color-success)" }} />
+                <ShieldCheck className="h-4 w-4" style={{ color: "var(--accent-green)" }} />
               )}
-              <h2 className="text-base font-semibold">Live On-Chain Quantum Canary</h2>
+              <h2 className="text-base font-medium">Live On-Chain Quantum Canary</h2>
             </div>
             {canaryTripped ? (
-              <span
-                className="font-mono-tabular rounded border px-2 py-0.5 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: "var(--color-danger-soft)",
-                  borderColor: "var(--color-danger)",
-                  color: "var(--color-danger)",
-                }}
-              >
-                TRIPPED · PQ-ONLY
-              </span>
+              <span className="dt-badge dt-badge-orange font-mono-tabular">TRIPPED · PQ-ONLY</span>
             ) : quantumCanary ? (
-              <span
-                className="font-mono-tabular rounded px-2 py-0.5 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: "var(--color-success-soft)",
-                  color: "var(--color-success)",
-                }}
-              >
-                UN-TRIPPED / ACTIVE
-              </span>
+              <span className="dt-badge dt-badge-green font-mono-tabular">UN-TRIPPED / ACTIVE</span>
             ) : (
-              <span
-                className="font-mono-tabular rounded px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  backgroundColor: "var(--color-surface-3)",
-                  color: "var(--color-muted)",
-                }}
-              >
-                NOT CONFIGURED
-              </span>
+              <span className="dt-badge font-mono-tabular">NOT CONFIGURED</span>
             )}
           </div>
 
-          <p className="text-xs leading-relaxed" style={{ color: "var(--color-muted)" }}>
-            A permissionless Ed25519 circuit breaker armed with a live XLM bounty. If a quantum computer ever breaks elliptic curves, anyone who produces a valid canary signature triggers a permanent one-way switch to ML-DSA-65-only authorization.
+          <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+            Permissionless Ed25519 circuit breaker armed with a live XLM bounty. Anyone presenting a valid canary signature triggers a permanent one-way switch to ML-DSA-65-only authorization.
           </p>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
-            <div className="rounded border p-3 space-y-1" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-              <div style={{ color: "var(--color-muted)" }}>Vault Canary Public Key</div>
-              <div className="font-mono-tabular strkey-wrap text-[11px]">
+            <div className="dt-panel-inner p-3 space-y-1">
+              <div style={{ color: "var(--text-muted)" }}>Vault Canary Public Key</div>
+              <div className="font-mono-tabular strkey-wrap text-[11px]" style={{ color: "var(--text-secondary)" }}>
                 {vaultCanaryPrefix ? `0x${vaultCanaryPrefix}…` : "—"}
               </div>
             </div>
-            <div className="rounded border p-3 space-y-1" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-              <div style={{ color: "var(--color-muted)" }}>Global Factory Canary PK</div>
-              <div className="font-mono-tabular strkey-wrap text-[11px]">
+            <div className="dt-panel-inner p-3 space-y-1">
+              <div style={{ color: "var(--text-muted)" }}>Global Factory Canary PK</div>
+              <div className="font-mono-tabular strkey-wrap text-[11px]" style={{ color: "var(--text-secondary)" }}>
                 0x{globalCanaryPrefix}…
               </div>
             </div>
             {quantumCanary && (
               <>
-                <div className="rounded border p-3 space-y-1" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-                  <div style={{ color: "var(--color-muted)" }}>Canary Bounty</div>
-                  <div className="font-mono-tabular font-semibold">
+                <div className="dt-panel-inner p-3 space-y-1">
+                  <div style={{ color: "var(--text-muted)" }}>Canary Bounty</div>
+                  <div className="font-mono-tabular font-medium" style={{ color: "var(--text-primary)" }}>
                     {formatXlm(quantumCanary.bountyAmount)} XLM
                   </div>
                 </div>
-                <div className="rounded border p-3 space-y-1" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-                  <div style={{ color: "var(--color-muted)" }}>
+                <div className="dt-panel-inner p-3 space-y-1">
+                  <div style={{ color: "var(--text-muted)" }}>
                     {quantumCanary.tripped ? "Tripped At" : "Claimant"}
                   </div>
-                  <div className="font-mono-tabular text-[11px]">
-                    {quantumCanary.tripped
-                      ? formatTimestamp(quantumCanary.trippedAt)
-                      : "None (armed)"}
+                  <div className="font-mono-tabular text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                    {quantumCanary.tripped ? formatTimestamp(quantumCanary.trippedAt) : "None (armed)"}
                   </div>
                 </div>
               </>
             )}
           </div>
 
-          <div className="rounded border p-3 space-y-1 text-xs" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-            <div className="font-medium">Active On-Chain ML-DSA-65 Public Key ({pqRootBytes?.length ?? ML_DSA_65_PUBLIC_KEY_BYTES} bytes)</div>
-            <div className="font-mono-tabular strkey-wrap text-[11px]" style={{ color: "var(--color-muted)" }}>
+          <div className="dt-panel-inner p-3.5 space-y-1.5 text-xs">
+            <div className="font-medium" style={{ color: "var(--text-primary)" }}>
+              Active ML-DSA-65 Public Key ({pqRootBytes?.length ?? ML_DSA_65_PUBLIC_KEY_BYTES} bytes)
+            </div>
+            <div className="font-mono-tabular strkey-wrap text-[11px]" style={{ color: "var(--text-muted)" }}>
               0x{pqHexPreview}…
             </div>
-            <div className="font-mono-tabular text-[11px]" style={{ color: "var(--color-pq)" }}>
+            <div className="font-mono-tabular text-[11px]" style={{ color: "var(--accent-purple)" }}>
               FIPS 204 Context: &quot;bellvault-p30-v1&quot; (16 bytes)
             </div>
           </div>
 
           <button
             type="button"
-            onClick={onDeployNewVault}
+            onClick={() => void onDeployNewVault()}
             disabled={Boolean(provisioning)}
-            className="bv-btn bv-btn-primary w-full"
+            className="dt-btn dt-btn-primary w-full"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>
-              {provisioning ? provisioning : "Deploy Fresh Quantum-Safe Vault via BellVaultFactory"}
+              {provisioning ? provisioning : "Deploy Fresh Vault via BellVaultFactory"}
             </span>
           </button>
         </section>
       </div>
 
       {/* 3-Layer Full Orbit Crypto Spec Table */}
-      <section className="bv-card p-5 space-y-4">
+      <section className="dt-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4" style={{ color: "var(--color-pq)" }} />
-            <h2 className="text-base font-semibold">3-Layer Full Orbit Cryptographic Spec</h2>
+            <Cpu className="h-4 w-4" style={{ color: "var(--accent-purple)" }} />
+            <h2 className="text-base font-medium">3-Layer Cryptographic Spec</h2>
           </div>
-          <span
-            className="font-mono-tabular rounded px-2 py-0.5 text-[11px] font-medium"
-            style={{
-              backgroundColor: "var(--color-surface-2)",
-              color: "var(--color-muted)",
-            }}
-          >
-            BellVault v{testnetDeployments.version} · Protocols 25, 27 &amp; 30
+          <span className="dt-badge font-mono-tabular">
+            Detent · BellVault Core v{testnetDeployments.version}
           </span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+          <table className="dt-table min-w-[640px]">
             <thead>
-              <tr
-                className="border-b"
-                style={{
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-muted)",
-                }}
-              >
-                <th className="py-2.5 pr-4 font-medium">Layer</th>
-                <th className="py-2.5 pr-4 font-medium">Primitive &amp; Protocol</th>
-                <th className="py-2.5 pr-4 font-medium">Public Key / Circuit</th>
-                <th className="py-2.5 pr-4 font-medium">Proof / Signature</th>
-                <th className="py-2.5 font-medium">Q-Day Status</th>
+              <tr>
+                <th>Layer</th>
+                <th>Primitive &amp; Protocol</th>
+                <th>Public Key / Circuit</th>
+                <th>Proof / Signature</th>
+                <th className="pr-0">Q-Day Status</th>
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b" style={{ borderColor: "var(--color-border)" }}>
-                <td className="py-3 pr-4 font-semibold">Tier 1 · Daily Ops</td>
-                <td className="py-3 pr-4 font-mono-tabular">Ed25519 · CAP-71</td>
-                <td className="py-3 pr-4 font-mono-tabular">32 B pk</td>
-                <td className="py-3 pr-4 font-mono-tabular">64 B sig</td>
-                <td className="py-3">
-                  <span
-                    className="rounded px-2 py-0.5 text-[11px] font-medium"
-                    style={{
-                      backgroundColor: "var(--color-danger-soft)",
-                      color: "var(--color-danger)",
-                    }}
-                  >
-                    Killed by Canary (#16)
-                  </span>
+              <tr>
+                <td className="font-medium" style={{ color: "var(--text-primary)" }}>
+                  Tier 1 · Daily Ops
+                </td>
+                <td className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
+                  Ed25519 · CAP-71
+                </td>
+                <td className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
+                  32 B pk
+                </td>
+                <td className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
+                  64 B sig
+                </td>
+                <td className="pr-0">
+                  <span className="dt-badge dt-badge-orange">Killed by Canary (#16)</span>
                 </td>
               </tr>
-              <tr className="border-b" style={{ borderColor: "var(--color-border)" }}>
-                <td className="py-3 pr-4 font-semibold">Confidential · Blind Policy</td>
-                <td className="py-3 pr-4 font-mono-tabular">BN254 Groth16 · Protocol 25</td>
-                <td className="py-3 pr-4 font-mono-tabular">3,084 constraints · depth-4 Poseidon</td>
-                <td className="py-3 pr-4 font-mono-tabular">256 B proof (64+128+64)</td>
-                <td className="py-3">
-                  <span
-                    className="rounded px-2 py-0.5 text-[11px] font-medium"
-                    style={{
-                      backgroundColor: "var(--color-danger-soft)",
-                      color: "var(--color-danger)",
-                    }}
-                  >
-                    Killed by Canary (#16)
-                  </span>
+              <tr>
+                <td className="font-medium" style={{ color: "var(--text-primary)" }}>
+                  Confidential · Blind Policy
+                </td>
+                <td className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
+                  BN254 Groth16 · Protocol 25
+                </td>
+                <td className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
+                  3,084 constraints · depth-4 Poseidon
+                </td>
+                <td className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
+                  256 B proof (64+128+64)
+                </td>
+                <td className="pr-0">
+                  <span className="dt-badge dt-badge-orange">Killed by Canary (#16)</span>
                 </td>
               </tr>
-              <tr style={{ backgroundColor: "var(--color-pq-soft)" }}>
-                <td className="py-3 pr-4 pl-2 font-semibold" style={{ color: "var(--color-pq)" }}>
+              <tr>
+                <td className="font-medium" style={{ color: "var(--accent-purple)" }}>
                   Tier 2 · Master Vault Root
                 </td>
-                <td className="py-3 pr-4 font-mono-tabular" style={{ color: "var(--color-pq)" }}>
+                <td className="font-mono-tabular" style={{ color: "var(--accent-purple)" }}>
                   ML-DSA-65 · FIPS 204 · Protocol 30
                 </td>
-                <td className="py-3 pr-4 font-mono-tabular">
+                <td className="font-mono-tabular" style={{ color: "var(--text-primary)" }}>
                   {ML_DSA_65_PUBLIC_KEY_BYTES.toLocaleString()} B pk
                 </td>
-                <td className="py-3 pr-4 font-mono-tabular">
+                <td className="font-mono-tabular" style={{ color: "var(--text-primary)" }}>
                   {ML_DSA_65_SIGNATURE_BYTES.toLocaleString()} B sig
                 </td>
-                <td className="py-3 pr-2">
-                  <span
-                    className="rounded px-2 py-0.5 text-[11px] font-semibold"
-                    style={{
-                      backgroundColor: "var(--color-success-soft)",
-                      color: "var(--color-success)",
-                    }}
-                  >
-                    Survives Q-Day
-                  </span>
+                <td className="pr-0">
+                  <span className="dt-badge dt-badge-green">Survives Q-Day</span>
                 </td>
               </tr>
             </tbody>
@@ -335,60 +289,57 @@ export function ProtocolInspectorTab({
       </section>
 
       {/* Live Testnet Deployment & Verified Proof Registry */}
-      <section className="bv-card p-5 space-y-3">
+      <section className="dt-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Live Stellar Protocol 30 Testnet Deployment Registry</h2>
-          <span
-            className="font-mono-tabular text-[11px]"
-            style={{ color: "var(--color-muted)" }}
-          >
+          <h2 className="text-base font-medium">Live Stellar Protocol 30 Testnet Registry</h2>
+          <span className="font-mono-tabular text-[11px]" style={{ color: "var(--text-muted)" }}>
             Ref ZK prove time: {testnetDeployments.verifiedProofs.zkProveTimeMs.toLocaleString()} ms
           </span>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3 text-xs">
-          <div className="rounded border p-3" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-            <div style={{ color: "var(--color-muted)" }}>BellVaultFactory (v{testnetDeployments.version})</div>
+          <div className="dt-panel-inner p-3.5">
+            <div style={{ color: "var(--text-muted)" }}>BellVaultFactory (v{testnetDeployments.version})</div>
             <a
               href={stellarExpertContractUrl(testnetDeployments.factoryId)}
               target="_blank"
               rel="noreferrer"
-              className="font-mono-tabular strkey-wrap mt-1 inline-flex items-center gap-1 hover:underline"
-              style={{ color: "var(--color-accent)" }}
+              className="font-mono-tabular mt-1 inline-flex items-center gap-1 hover:underline"
+              style={{ color: "var(--accent-cyan)" }}
             >
-              {testnetDeployments.factoryId}
+              {shortAddr(testnetDeployments.factoryId, 10, 8)}
               <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
           </div>
-          <div className="rounded border p-3" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-border)" }}>
-            <div style={{ color: "var(--color-muted)" }}>Pre-Seeded Demo BellVault</div>
+          <div className="dt-panel-inner p-3.5">
+            <div style={{ color: "var(--text-muted)" }}>Pre-Seeded Demo Vault</div>
             <a
               href={stellarExpertContractUrl(testnetDeployments.demoVaultId)}
               target="_blank"
               rel="noreferrer"
-              className="font-mono-tabular strkey-wrap mt-1 inline-flex items-center gap-1 hover:underline"
-              style={{ color: "var(--color-accent)" }}
+              className="font-mono-tabular mt-1 inline-flex items-center gap-1 hover:underline"
+              style={{ color: "var(--accent-green)" }}
             >
-              {testnetDeployments.demoVaultId}
+              {shortAddr(testnetDeployments.demoVaultId, 10, 8)}
               <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
           </div>
-          <div className="rounded border p-3" style={{ backgroundColor: "var(--color-surface-2)", borderColor: "var(--color-danger)" }}>
-            <div style={{ color: "var(--color-danger)" }}>Q-Day Canary-Tripped Vault</div>
+          <div className="dt-panel-inner p-3.5" style={{ borderColor: "var(--accent-orange-border)" }}>
+            <div style={{ color: "var(--accent-orange)" }}>Q-Day Canary-Tripped Vault</div>
             <a
               href={stellarExpertContractUrl(testnetDeployments.verifiedProofs.canaryTripVaultId)}
               target="_blank"
               rel="noreferrer"
-              className="font-mono-tabular strkey-wrap mt-1 inline-flex items-center gap-1 hover:underline"
-              style={{ color: "var(--color-danger)" }}
+              className="font-mono-tabular mt-1 inline-flex items-center gap-1 hover:underline"
+              style={{ color: "var(--accent-orange)" }}
             >
-              {testnetDeployments.verifiedProofs.canaryTripVaultId}
+              {shortAddr(testnetDeployments.verifiedProofs.canaryTripVaultId, 10, 8)}
               <ExternalLink className="h-3 w-3 shrink-0" />
             </a>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs pt-1">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           {[
             { label: "CAP-84 W… Deposit Tx", hash: testnetDeployments.verifiedProofs.muxedDepositTx },
             { label: "Delegated Payout Tx", hash: testnetDeployments.verifiedProofs.delegatedPayoutTx },
@@ -406,13 +357,15 @@ export function ProtocolInspectorTab({
               href={stellarExpertTxUrl(item.hash)}
               target="_blank"
               rel="noreferrer"
-              className="rounded border p-2.5 hover:underline block"
-              style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
+              className="dt-panel-inner p-3 hover:border-white/20 transition-colors block"
             >
-              <div style={{ color: "var(--color-muted)" }}>{item.label}</div>
-              <div className="font-mono-tabular mt-1 inline-flex items-center gap-1" style={{ color: "var(--color-accent)" }}>
+              <div style={{ color: "var(--text-muted)" }}>{item.label}</div>
+              <div
+                className="font-mono-tabular mt-1 inline-flex items-center gap-1"
+                style={{ color: "var(--text-primary)" }}
+              >
                 {shortAddr(item.hash, 8, 6)}
-                <ExternalLink className="h-3 w-3" />
+                <ExternalLink className="h-3 w-3" style={{ color: "var(--accent-green)" }} />
               </div>
             </a>
           ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Ban, ExternalLink, KeyRound, Lock, Send, Unlock } from "lucide-react";
 import {
   BellVaultClient,
@@ -42,6 +42,11 @@ export function DelegatedPoliciesTab({
   const [payoutRecipient, setPayoutRecipient] = useState(sandbox?.vendorPublic ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string; tx?: string } | null>(null);
+
+  useEffect(() => {
+    setPayoutRecipient(sandbox?.vendorPublic ?? "");
+    setFeedback(null);
+  }, [sandbox?.vaultId, sandbox?.vendorPublic, vaultId]);
 
   const runPayout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,16 +131,14 @@ export function DelegatedPoliciesTab({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {feedback && (
         <div
-          className="rounded-lg border px-4 py-3 text-sm"
+          className="rounded-[10px] border px-4 py-3 text-xs sm:text-sm"
           style={{
-            backgroundColor:
-              feedback.kind === "ok" ? "var(--color-success-soft)" : "var(--color-danger-soft)",
-            borderColor:
-              feedback.kind === "ok" ? "var(--color-success)" : "var(--color-danger)",
-            color: feedback.kind === "ok" ? "var(--color-success)" : "var(--color-danger)",
+            backgroundColor: feedback.kind === "ok" ? "var(--accent-green-soft)" : "var(--accent-orange-soft)",
+            borderColor: feedback.kind === "ok" ? "var(--accent-green-border)" : "var(--accent-orange-border)",
+            color: feedback.kind === "ok" ? "var(--accent-green)" : "var(--accent-orange)",
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -145,7 +148,7 @@ export function DelegatedPoliciesTab({
                 href={stellarExpertTxUrl(feedback.tx)}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono-tabular inline-flex items-center gap-1 underline"
+                className="font-mono-tabular inline-flex items-center gap-1 hover:underline"
               >
                 {shortAddr(feedback.tx, 8, 8)}
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -156,31 +159,25 @@ export function DelegatedPoliciesTab({
       )}
 
       {/* Master Post-Quantum Control Banner */}
-      <section className="bv-card p-5 flex flex-wrap items-center justify-between gap-4">
+      <section className="dt-panel p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold">Master Post-Quantum Root Policy Control</h2>
-            <span
-              className="font-mono-tabular rounded px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                backgroundColor: "var(--color-pq-soft)",
-                color: "var(--color-pq)",
-              }}
-            >
+            <h2 className="text-base font-medium">Master Post-Quantum Root Policy Control</h2>
+            <span className="dt-badge dt-badge-purple font-mono-tabular">
               ML-DSA-65 · 1,952B PK · 3,309B SIG
             </span>
           </div>
-          <p className="text-xs" style={{ color: "var(--color-muted)" }}>
-            All vault admin actions (`set_delegate`, `revoke_delegate`, `set_frozen`, `rotate_pq_root`, `upgrade`) reject delegated signers with `SelfCallRequiresMaster (#14)`.
+          <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+            All vault admin actions (<code>set_delegate</code>, <code>revoke_delegate</code>, <code>set_frozen</code>, <code>rotate_pq_root</code>, <code>upgrade</code>) reject delegated signers with <code>SelfCallRequiresMaster (#14)</code>.
           </p>
         </div>
 
         {isOwnSandboxVault ? (
           <button
             type="button"
-            onClick={toggleFreeze}
+            onClick={() => void toggleFreeze()}
             disabled={Boolean(busy)}
-            className={`bv-btn ${isFrozen ? "bv-btn-primary" : "bv-btn-danger"}`}
+            className={`dt-btn ${isFrozen ? "dt-btn-primary" : "dt-btn-danger"}`}
           >
             {isFrozen ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
             <span>
@@ -192,23 +189,23 @@ export function DelegatedPoliciesTab({
             </span>
           </button>
         ) : (
-          <button type="button" onClick={onLaunchSandbox} className="bv-btn bv-btn-primary">
-            Launch Sandbox to Manage Policies
+          <button type="button" onClick={onLaunchSandbox} className="dt-btn dt-btn-primary">
+            Launch Sandbox to Manage
           </button>
         )}
       </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
         {/* Registered Delegated Signers */}
-        <section className="bv-card p-5 space-y-4">
-          <h2 className="text-base font-semibold">On-Chain Delegated Signers</h2>
+        <section className="dt-panel p-5 space-y-4">
+          <h2 className="text-base font-medium">On-Chain Delegated Signers</h2>
 
           {delegates.length === 0 ? (
-            <p className="text-sm" style={{ color: "var(--color-muted)" }}>
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
               No delegated signers configured on this vault.
             </p>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {delegates.map((d) => {
                 const win = spendWindows[d.signer] ?? { windowStart: 0n, windowSpent: 0n };
                 const pct =
@@ -216,41 +213,20 @@ export function DelegatedPoliciesTab({
                     ? Math.min(100, Number((win.windowSpent * 100n) / d.dailyLimit))
                     : 0;
                 return (
-                  <div
-                    key={d.signer}
-                    className="rounded-lg border p-4 space-y-3"
-                    style={{
-                      backgroundColor: "var(--color-surface-2)",
-                      borderColor: "var(--color-border)",
-                    }}
-                  >
+                  <div key={d.signer} className="dt-panel-inner p-4 space-y-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <KeyRound className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
-                          <span className="font-semibold text-sm">{d.label}</span>
-                          <span
-                            className="font-mono-tabular rounded px-1.5 py-0.5 text-[11px]"
-                            style={{
-                              backgroundColor: "var(--color-surface-3)",
-                              color: "var(--color-ink-2)",
-                            }}
-                          >
-                            {d.authMode === "Ed25519" ? "ED25519 · 64B" : "CAP-71 DELEGATED"}
+                          <KeyRound className="h-4 w-4 shrink-0" style={{ color: "var(--accent-green)" }} />
+                          <span className="font-medium text-sm" style={{ color: "var(--text-primary)" }}>
+                            {d.label}
                           </span>
-                          {d.revoked && (
-                            <span
-                              className="rounded px-1.5 py-0.5 text-[11px] font-medium"
-                              style={{
-                                backgroundColor: "var(--color-danger-soft)",
-                                color: "var(--color-danger)",
-                              }}
-                            >
-                              Revoked
-                            </span>
-                          )}
+                          <span className="dt-badge font-mono-tabular">
+                            {d.authMode === "Ed25519" ? "ED25519 · 64B" : "CAP-71"}
+                          </span>
+                          {d.revoked && <span className="dt-badge dt-badge-orange">Revoked</span>}
                         </div>
-                        <div className="font-mono-tabular mt-1 text-xs strkey-wrap" style={{ color: "var(--color-muted)" }}>
+                        <div className="font-mono-tabular mt-1.5 text-xs strkey-wrap" style={{ color: "var(--text-muted)" }}>
                           {d.signer}
                         </div>
                       </div>
@@ -258,9 +234,9 @@ export function DelegatedPoliciesTab({
                       {isOwnSandboxVault && !d.revoked && (
                         <button
                           type="button"
-                          onClick={() => handleRevoke(d.signer)}
+                          onClick={() => void handleRevoke(d.signer)}
                           disabled={Boolean(busy)}
-                          className="bv-btn bv-btn-danger text-xs py-1 px-2.5"
+                          className="dt-btn dt-btn-danger dt-btn-sm"
                         >
                           <Ban className="h-3 w-3" />
                           <span>Revoke</span>
@@ -269,39 +245,39 @@ export function DelegatedPoliciesTab({
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="rounded border p-2.5" style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}>
-                        <div style={{ color: "var(--color-muted)" }}>Per-Tx Limit</div>
-                        <div className="font-mono-tabular mt-0.5 text-sm font-semibold">
+                      <div className="rounded-[6px] border p-3" style={{ backgroundColor: "var(--bg-recessed)", borderColor: "var(--border-hairline)" }}>
+                        <div style={{ color: "var(--text-muted)" }}>Per-Tx Limit</div>
+                        <div className="font-mono-tabular mt-1 text-sm font-medium" style={{ color: "var(--text-primary)" }}>
                           {formatXlm(d.perTxLimit)} XLM
                         </div>
                       </div>
-                      <div className="rounded border p-2.5" style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}>
-                        <div style={{ color: "var(--color-muted)" }}>Rolling 24h Cap</div>
-                        <div className="font-mono-tabular mt-0.5 text-sm font-semibold">
+                      <div className="rounded-[6px] border p-3" style={{ backgroundColor: "var(--bg-recessed)", borderColor: "var(--border-hairline)" }}>
+                        <div style={{ color: "var(--text-muted)" }}>Rolling 24h Cap</div>
+                        <div className="font-mono-tabular mt-1 text-sm font-medium" style={{ color: "var(--text-primary)" }}>
                           {formatXlm(win.windowSpent)} / {formatXlm(d.dailyLimit)} XLM
                         </div>
                       </div>
                     </div>
 
                     <div>
-                      <div className="flex justify-between text-[11px] mb-1" style={{ color: "var(--color-muted)" }}>
+                      <div className="flex justify-between text-[11px] mb-1.5" style={{ color: "var(--text-muted)" }}>
                         <span>24h Rolling Spend Window (CAP-88 safe)</span>
                         <span className="font-mono-tabular">{pct}% used</span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: "var(--color-border)" }}>
+                      <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: "rgba(255,255,255,0.07)" }}>
                         <div
                           className="h-full rounded-full"
                           style={{
                             width: `${pct}%`,
-                            backgroundColor: pct > 80 ? "var(--color-warning)" : "var(--color-accent)",
+                            backgroundColor: pct > 80 ? "var(--accent-orange)" : "var(--accent-green)",
                           }}
                         />
                       </div>
                     </div>
 
                     <div className="text-xs">
-                      <span style={{ color: "var(--color-muted)" }}>Recipient Allowlist: </span>
-                      <span className="font-mono-tabular strkey-wrap">
+                      <span style={{ color: "var(--text-muted)" }}>Recipient Allowlist: </span>
+                      <span className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
                         {d.allowedRecipients.length === 0
                           ? "Any address"
                           : d.allowedRecipients.map((a) => shortAddr(a, 6, 6)).join(", ")}
@@ -315,68 +291,78 @@ export function DelegatedPoliciesTab({
         </section>
 
         {/* Live Delegated Payout Runner */}
-        <section className="bv-card p-5 space-y-4">
-          <div>
-            <h2 className="text-base font-semibold">Execute Delegated Payout</h2>
-            <p className="mt-0.5 text-xs" style={{ color: "var(--color-muted)" }}>
-              Calls standard `XLM_SAC.transfer(from: vault, to, amount)` directly. Soroban invokes `bellvault.__check_auth` to enforce caps and allowlists on-chain.
+        <section className="dt-panel p-5 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-medium">Execute Delegated Payout</h2>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+              Calls standard <code>XLM_SAC.transfer(from: vault, to, amount)</code> directly. Soroban invokes <code>bellvault.__check_auth</code> to enforce caps and allowlists on-chain.
             </p>
           </div>
 
           {!isOwnSandboxVault ? (
             <div
-              className="rounded-lg border border-dashed p-5 text-center space-y-3"
-              style={{ borderColor: "var(--color-border-strong)" }}
+              className="rounded-[7px] border border-dashed p-5 text-center space-y-3"
+              style={{ borderColor: "var(--border-subtle)" }}
             >
-              <p className="text-xs" style={{ color: "var(--color-muted)" }}>
-                You are viewing the pre-seeded Testnet vault (read-only). Launch your own Instant Testnet Sandbox vault in one click to execute live payouts and trigger on-chain policy rejections.
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                You are viewing the pre-seeded Demo Vault (read-only). Launch your own Sandbox Vault in one click to execute live payouts and trigger on-chain policy rejections.
               </p>
-              <button type="button" onClick={onLaunchSandbox} className="bv-btn bv-btn-primary">
+              <button type="button" onClick={onLaunchSandbox} className="dt-btn dt-btn-primary">
                 Launch Sandbox Vault
               </button>
             </div>
           ) : (
-            <form onSubmit={runPayout} className="space-y-3">
+            <form onSubmit={(e) => void runPayout(e)} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: "var(--color-ink-2)" }}>
-                  Recipient (`G…` or `C…`)
+                <label
+                  htmlFor="delegate-recipient-input"
+                  className="block text-xs font-medium mb-1.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Recipient (<code>G…</code> or <code>C…</code>)
                 </label>
                 <input
+                  id="delegate-recipient-input"
                   type="text"
-                  value={payoutRecipient || sandbox?.vendorPublic || ""}
+                  value={payoutRecipient}
                   onChange={(e) => setPayoutRecipient(e.target.value)}
-                  className="bv-input font-mono-tabular text-xs"
+                  className="dt-input font-mono-tabular text-xs"
                   placeholder={sandbox?.vendorPublic}
                 />
-                <div className="mt-1.5 flex flex-wrap gap-2 text-[11px]">
+                <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
                   <button
                     type="button"
                     onClick={() => setPayoutRecipient(sandbox?.vendorPublic ?? "")}
-                    className="underline"
-                    style={{ color: "var(--color-success)" }}
+                    className="hover:underline cursor-pointer"
+                    style={{ color: "var(--accent-green)" }}
                   >
-                    Use Allowlisted Vendor
+                    Allowlisted Vendor
                   </button>
                   <button
                     type="button"
                     onClick={() => setPayoutRecipient(sandbox?.attackerPublic ?? "")}
-                    className="underline"
-                    style={{ color: "var(--color-danger)" }}
+                    className="hover:underline cursor-pointer"
+                    style={{ color: "var(--accent-orange)" }}
                   >
-                    Use Rogue Attacker (Blocked!)
+                    Rogue Attacker (Blocked)
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: "var(--color-ink-2)" }}>
+                <label
+                  htmlFor="delegate-amount-input"
+                  className="block text-xs font-medium mb-1.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
                   Amount (XLM) — Policy Cap is 50 XLM/tx
                 </label>
                 <input
+                  id="delegate-amount-input"
                   type="text"
                   value={payoutAmount}
                   onChange={(e) => setPayoutAmount(e.target.value)}
-                  className="bv-input font-mono-tabular"
+                  className="dt-input font-mono-tabular"
                 />
               </div>
 
@@ -384,7 +370,7 @@ export function DelegatedPoliciesTab({
                 type="submit"
                 disabled={Boolean(busy)}
                 data-state={busy === "payout" ? "loading" : "default"}
-                className="bv-btn bv-btn-primary w-full"
+                className="dt-btn dt-btn-primary w-full"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{busy === "payout" ? "Verifying __check_auth…" : "Submit Delegated Payout"}</span>

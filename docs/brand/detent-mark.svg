@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Detent logo mark">
+  <title>Detent</title>
+  <!-- 270-degree precision-machined detent ring (0° to 270° clockwise, strictly horizontal/vertical flat seats) -->
+  <path fill="#111111" d="M 232 128 A 104 104 0 1 1 128 24 L 128 66 A 62 62 0 1 0 190 128 Z" />
+  <!-- Locking detent pawl seated concentrically across the upper-right gap (-75° to -15°) with 15°/75° radial edges -->
+  <path fill="#111111" d="M 154.9 27.5 A 104 104 0 0 1 228.5 101.1 L 187.9 112.0 A 62 62 0 0 0 144.0 68.1 Z" />
+  <!-- Solid precision pivot core -->
+  <circle cx="128" cy="128" r="22" fill="#111111" />
+</svg>

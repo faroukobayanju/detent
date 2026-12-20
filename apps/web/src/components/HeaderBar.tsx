@@ -2,25 +2,21 @@
 
 import {
   AlertTriangle,
+  ArrowRight,
   ExternalLink,
-  EyeOff,
-  FlaskConical,
   Lock,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
   Wallet,
 } from "lucide-react";
-import { shortAddr, stellarExpertContractUrl } from "@/lib/format";
+import { formatXlm, shortAddr, stellarExpertContractUrl } from "@/lib/format";
 import type { BrowserWalletInfo, SandboxSession } from "@/lib/wallet";
 
 export type ConsoleTab = "ibans" | "policies" | "blind" | "redteam" | "inspector";
 
 interface HeaderBarProps {
-  activeTab: ConsoleTab;
-  onSelectTab: (tab: ConsoleTab) => void;
   vaultId: string;
   isDemoVault: boolean;
+  balanceStroops: bigint;
   isFrozen: boolean;
   isQuantumEmergency: boolean;
   loading: boolean;
@@ -32,21 +28,13 @@ interface HeaderBarProps {
   onSwitchToDemo: () => void;
   onSwitchToSandbox: () => void;
   onConnectWallet: () => void;
+  onJumpToLab: () => void;
 }
 
-const TABS: Array<{ id: ConsoleTab; label: string }> = [
-  { id: "ibans", label: "Virtual IBANs (W…)" },
-  { id: "policies", label: "Delegated Policies" },
-  { id: "blind", label: "ZK Blind Policy" },
-  { id: "redteam", label: "60s Red-Team Lab" },
-  { id: "inspector", label: "Protocol Inspector" },
-];
-
 export function HeaderBar({
-  activeTab,
-  onSelectTab,
   vaultId,
   isDemoVault,
+  balanceStroops,
   isFrozen,
   isQuantumEmergency,
   loading,
@@ -58,148 +46,158 @@ export function HeaderBar({
   onSwitchToDemo,
   onSwitchToSandbox,
   onConnectWallet,
+  onJumpToLab,
 }: HeaderBarProps) {
+  const statusBadge = isQuantumEmergency ? (
+    <span className="dt-badge dt-badge-orange font-mono-tabular">
+      <AlertTriangle className="h-3 w-3" />
+      Q-DAY · PQ-ONLY
+    </span>
+  ) : isFrozen ? (
+    <span className="dt-badge dt-badge-orange">
+      <Lock className="h-3 w-3" />
+      Frozen
+    </span>
+  ) : (
+    <span className="dt-badge dt-badge-green">
+      <span
+        className="h-1.5 w-1.5 rounded-full status-dot-live"
+        style={{ backgroundColor: "var(--accent-green)" }}
+      />
+      PQ Ready
+    </span>
+  );
+
   return (
-    <header
-      className="sticky top-0 z-30 border-b"
-      style={{
-        backgroundColor: "var(--color-surface)",
-        borderColor: "var(--color-border)",
-      }}
-    >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-              style={{
-                backgroundColor: "var(--color-accent)",
-                color: "var(--color-accent-ink)",
-              }}
-            >
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base font-semibold tracking-tight">BellVault</h1>
-                <span
-                  className="font-mono-tabular rounded px-1.5 py-0.5 text-[11px] font-medium"
-                  style={{
-                    backgroundColor: "var(--color-pq-soft)",
-                    color: "var(--color-pq)",
-                  }}
-                >
-                  Protocol 30 · Bell
-                </span>
-                {isQuantumEmergency && (
-                  <span
-                    className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold"
-                    style={{
-                      backgroundColor: "var(--color-danger-soft)",
-                      borderColor: "var(--color-danger)",
-                      color: "var(--color-danger)",
-                    }}
-                  >
-                    <AlertTriangle className="h-3 w-3" />
-                    Q-DAY · PQ-ONLY MODE
-                  </span>
-                )}
-                {isFrozen ? (
-                  <span
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
-                    style={{
-                      backgroundColor: "var(--color-danger-soft)",
-                      color: "var(--color-danger)",
-                    }}
-                  >
-                    <Lock className="h-3 w-3" />
-                    Vault Frozen
-                  </span>
-                ) : (
-                  <span
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
-                    style={{
-                      backgroundColor: "var(--color-success-soft)",
-                      color: "var(--color-success)",
-                    }}
-                  >
-                    Active
-                  </span>
-                )}
-              </div>
-              <div
-                className="mt-0.5 flex flex-wrap items-center gap-2 text-xs"
-                style={{ color: "var(--color-muted)" }}
+    <div className="w-full">
+      {/* Top announcement strip — solid phosphor green (#7fee64) with #040804 text */}
+      <div
+        className="w-full px-4 py-1.5 text-center text-[11px] sm:text-xs font-medium"
+        style={{ backgroundColor: "var(--accent-green)", color: "var(--bg-canvas)" }}
+      >
+        <div className="mx-auto flex max-w-6xl items-center justify-center gap-2 flex-wrap">
+          <span>
+            Live on Stellar Protocol 30 (&quot;Bell&quot;) Testnet — CAP-84 W… IBANs · BN254 Groth16 · FIPS 204 ML-DSA-65 Canary
+          </span>
+          <button
+            type="button"
+            onClick={onJumpToLab}
+            className="inline-flex items-center gap-1 underline underline-offset-2 font-semibold cursor-pointer"
+          >
+            Run 60s Proof Lab
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
+      {/* Compact sticky translucent navbar */}
+      <header
+        className="sticky top-0 z-40 border-b"
+        style={{
+          backgroundColor: "var(--bg-surface-glass)",
+          backdropFilter: "blur(12px)",
+          borderColor: "var(--border-hairline)",
+        }}
+      >
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo-mark.svg"
+              alt="Detent"
+              width={26}
+              height={26}
+              className="h-[26px] w-[26px] shrink-0"
+            />
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="text-[15px] font-medium tracking-[-0.02em]"
+                style={{ color: "var(--text-primary)" }}
               >
-                <a
-                  href={stellarExpertContractUrl(vaultId)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono-tabular inline-flex items-center gap-1 hover:underline"
-                  style={{ color: "var(--color-ink-2)" }}
-                >
-                  {shortAddr(vaultId, 7, 7)}
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-                <span>·</span>
-                <span>{isDemoVault ? "Pre-Seeded Testnet Vault" : "Your Sandbox Vault"}</span>
-              </div>
+                Detent
+              </span>
+              <a
+                href={stellarExpertContractUrl(vaultId)}
+                target="_blank"
+                rel="noreferrer"
+                className="hidden md:inline-flex items-center gap-1 font-mono-tabular text-[11px] transition-colors hover:text-white"
+                style={{ color: "var(--text-muted)" }}
+                title={vaultId}
+              >
+                {shortAddr(vaultId, 5, 4)}
+                <ExternalLink className="h-2.5 w-2.5" />
+              </a>
+              <div className="hidden sm:inline-flex">{statusBadge}</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {sandbox && (
-              <div
-                className="inline-flex rounded-md border p-0.5 text-xs"
+          {/* Center vault switcher (desktop) */}
+          {sandbox && (
+            <div
+              className="hidden lg:inline-flex items-center rounded-full border p-0.5 text-xs"
+              style={{
+                borderColor: "var(--border-subtle)",
+                backgroundColor: "var(--bg-elevated)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={onSwitchToDemo}
+                className="rounded-full px-3 py-1 font-medium transition-colors cursor-pointer"
                 style={{
-                  borderColor: "var(--color-border-strong)",
-                  backgroundColor: "var(--color-surface-2)",
+                  backgroundColor: isDemoVault ? "var(--bg-interactive-hover)" : "transparent",
+                  color: isDemoVault ? "var(--text-primary)" : "var(--text-muted)",
                 }}
               >
-                <button
-                  type="button"
-                  onClick={onSwitchToDemo}
-                  className="rounded px-2.5 py-1 font-medium transition-colors"
-                  style={{
-                    backgroundColor: isDemoVault ? "var(--color-surface)" : "transparent",
-                    color: isDemoVault ? "var(--color-ink)" : "var(--color-muted)",
-                  }}
-                >
-                  Demo Vault
-                </button>
-                <button
-                  type="button"
-                  onClick={onSwitchToSandbox}
-                  className="rounded px-2.5 py-1 font-medium transition-colors"
-                  style={{
-                    backgroundColor: !isDemoVault ? "var(--color-surface)" : "transparent",
-                    color: !isDemoVault ? "var(--color-ink)" : "var(--color-muted)",
-                  }}
-                >
-                  My Sandbox
-                </button>
-              </div>
-            )}
+                Demo Vault
+              </button>
+              <button
+                type="button"
+                onClick={onSwitchToSandbox}
+                className="rounded-full px-3 py-1 font-medium transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: !isDemoVault ? "var(--bg-interactive-hover)" : "transparent",
+                  color: !isDemoVault ? "var(--text-primary)" : "var(--text-muted)",
+                }}
+              >
+                My Sandbox
+              </button>
+            </div>
+          )}
+
+          {/* Right actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div
+              className="hidden md:flex items-center rounded-full border px-2.5 py-1 text-[11px] font-mono-tabular"
+              style={{
+                borderColor: "var(--border-hairline)",
+                backgroundColor: "var(--bg-elevated)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              {formatXlm(balanceStroops)} XLM
+            </div>
 
             <button
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="bv-btn bv-btn-secondary"
-              aria-label="Refresh on-chain vault state"
+              className="dt-btn dt-btn-ghost dt-btn-sm"
+              aria-label="Sync on-chain vault state"
+              title="Sync on-chain state"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>Sync</span>
+              <span className="hidden sm:inline">Sync</span>
             </button>
 
             <button
               type="button"
               onClick={onConnectWallet}
-              className="bv-btn bv-btn-secondary"
+              className="hidden sm:inline-flex dt-btn dt-btn-ghost dt-btn-sm"
             >
               <Wallet className="h-3.5 w-3.5" />
               <span>
-                {browserWallet ? shortAddr(browserWallet.publicKey, 4, 4) : "Varial / Freighter"}
+                {browserWallet ? shortAddr(browserWallet.publicKey, 4, 3) : "Varial"}
               </span>
             </button>
 
@@ -208,45 +206,65 @@ export function HeaderBar({
               onClick={onLaunchSandbox}
               disabled={Boolean(provisioning)}
               data-state={provisioning ? "loading" : "default"}
-              className="bv-btn bv-btn-primary"
+              className="dt-btn dt-btn-primary dt-btn-sm"
             >
               {provisioning ? (
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                <>
+                  <RefreshCw className="h-3 w-3 animate-spin" />
+                  <span className="hidden sm:inline">Deploying…</span>
+                  <span className="sm:hidden">…</span>
+                </>
               ) : (
-                <Sparkles className="h-3.5 w-3.5" />
+                <>
+                  <span className="hidden sm:inline">
+                    {sandbox ? "New Sandbox" : "Launch Sandbox"}
+                  </span>
+                  <span className="sm:hidden">Sandbox</span>
+                </>
               )}
-              <span>{sandbox ? "New Sandbox Vault" : "Launch Sandbox Vault"}</span>
             </button>
           </div>
         </div>
 
-        <nav
-          className="flex gap-1 overflow-x-auto pb-0"
-          aria-label="Treasury Console Sections"
+        {/* Compact mobile-only secondary status/switcher row when needed */}
+        <div
+          className="flex lg:hidden items-center justify-between gap-2 border-t px-4 py-1.5 text-[11px]"
+          style={{ borderColor: "var(--border-hairline)" }}
         >
-          {TABS.map((t) => {
-            const active = activeTab === t.id;
-            return (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="sm:hidden">{statusBadge}</span>
+            <span className="font-mono-tabular truncate" style={{ color: "var(--text-secondary)" }}>
+              {formatXlm(balanceStroops)} XLM · {shortAddr(vaultId, 4, 4)}
+            </span>
+          </div>
+          {sandbox && (
+            <div className="inline-flex items-center gap-1 shrink-0">
               <button
-                key={t.id}
                 type="button"
-                onClick={() => onSelectTab(t.id)}
-                className="relative inline-flex items-center gap-1.5 whitespace-nowrap px-3.5 py-2.5 text-sm font-medium transition-colors"
+                onClick={onSwitchToDemo}
+                className="rounded-full px-2 py-0.5 font-medium cursor-pointer"
                 style={{
-                  color: active ? "var(--color-accent)" : "var(--color-muted)",
-                  borderBottom: active
-                    ? "2px solid var(--color-accent)"
-                    : "2px solid transparent",
+                  backgroundColor: isDemoVault ? "var(--bg-interactive-hover)" : "transparent",
+                  color: isDemoVault ? "var(--text-primary)" : "var(--text-muted)",
                 }}
               >
-                {t.id === "blind" && <EyeOff className="h-3.5 w-3.5" />}
-                {t.id === "redteam" && <FlaskConical className="h-3.5 w-3.5" />}
-                <span>{t.label}</span>
+                Demo
               </button>
-            );
-          })}
-        </nav>
-      </div>
-    </header>
+              <button
+                type="button"
+                onClick={onSwitchToSandbox}
+                className="rounded-full px-2 py-0.5 font-medium cursor-pointer"
+                style={{
+                  backgroundColor: !isDemoVault ? "var(--bg-interactive-hover)" : "transparent",
+                  color: !isDemoVault ? "var(--text-primary)" : "var(--text-muted)",
+                }}
+              >
+                Sandbox
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+    </div>
   );
 }

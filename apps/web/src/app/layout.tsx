@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BellVault — Protocol 30 Virtual IBANs & Post-Quantum Treasury",
+  title: "Detent — Post-Quantum Treasury & Blind ZK Smart Accounts on Stellar",
   description:
-    "One Soroban smart contract. Unlimited memo-less CAP-84 W... deposit addresses, policy-capped delegated ops, and FIPS 204 ML-DSA-65 post-quantum master custody on Stellar Protocol 30.",
+    "Institutional smart-account treasury on Stellar Protocol 30 (Bell): memo-less CAP-84 W… virtual IBANs, Protocol 25 BN254 Groth16 blind spending policies, and FIPS 204 ML-DSA-65 custody with a live Quantum Canary circuit breaker.",
+  icons: {
+    icon: "/favicon.svg",
+  },
 };
 
 export default function RootLayout({
@@ -13,7 +16,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <body>{children}</body>
     </html>
   );

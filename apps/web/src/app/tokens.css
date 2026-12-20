@@ -1,42 +1,83 @@
-/* Hallmark · genre: modern-minimal · theme: Cobalt Treasury (OKLCH locked tokens)
- * pre-emit critique: P5 H5 E5 S5 R5 V5
- * Zero inline hex/rgb in components; roman display headers only; tabular numerals; 8-state buttons.
+/* Detent Design System — dark obsidian & phosphor-green technical aesthetic
+ * Stepped forest-black & sage-neutral luminance, 1px hairlines, monochrome pill CTAs.
+ * Zero heavy drop shadows, zero neon card halos, offline-safe font stack.
  */
 
 :root {
-  --color-bg: oklch(0.985 0.003 255);
-  --color-surface: oklch(1 0 0);
-  --color-surface-2: oklch(0.968 0.006 255);
-  --color-surface-3: oklch(0.945 0.01 255);
-  --color-border: oklch(0.90 0.009 255);
-  --color-border-strong: oklch(0.82 0.014 255);
+  /* Stepped sage-neutral dark canvas & surfaces */
+  --bg-canvas: #040804;
+  --bg-recessed: #0e0f0d;
+  --bg-surface: #10120f;
+  --bg-surface-glass: rgba(16, 18, 15, 0.92);
+  --bg-elevated: #131412;
+  --bg-interactive: #1a1c19;
+  --bg-interactive-hover: #222521;
 
-  --color-ink: oklch(0.18 0.018 260);
-  --color-ink-2: oklch(0.36 0.018 260);
-  --color-muted: oklch(0.52 0.015 260);
+  /* Hairline borders */
+  --border-hairline: rgba(255, 255, 255, 0.06);
+  --border-subtle: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
 
-  --color-accent: oklch(0.45 0.16 258);
-  --color-accent-hover: oklch(0.39 0.17 258);
-  --color-accent-active: oklch(0.34 0.16 258);
-  --color-accent-soft: oklch(0.95 0.025 258);
-  --color-accent-ink: oklch(0.99 0.003 258);
+  /* Text hierarchy */
+  --text-primary: #e3e5e1;
+  --text-bright: #ffffff;
+  --text-secondary: #a8aba6;
+  --text-muted: #787b76;
 
-  --color-pq: oklch(0.43 0.13 215);
-  --color-pq-soft: oklch(0.94 0.025 215);
+  /* Signature phosphor green & protocol layer accents */
+  --accent-green: #7fee64;
+  --accent-green-light: #9efb87;
+  --accent-green-soft: rgba(127, 238, 100, 0.10);
+  --accent-green-border: rgba(127, 238, 100, 0.28);
 
-  --color-success: oklch(0.47 0.14 155);
-  --color-success-soft: oklch(0.95 0.03 155);
-  --color-warning: oklch(0.55 0.15 72);
-  --color-warning-soft: oklch(0.96 0.035 72);
-  --color-danger: oklch(0.51 0.18 24);
-  --color-danger-soft: oklch(0.96 0.03 24);
+  --accent-cyan: #56d8ff;
+  --accent-cyan-soft: rgba(86, 216, 255, 0.10);
+  --accent-cyan-border: rgba(86, 216, 255, 0.26);
 
-  --color-focus: oklch(0.54 0.18 258);
+  --accent-purple: #ad75f7;
+  --accent-purple-soft: rgba(173, 117, 247, 0.10);
+  --accent-purple-border: rgba(173, 117, 247, 0.28);
 
-  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --accent-orange: #fb7455;
+  --accent-orange-soft: rgba(251, 116, 85, 0.11);
+  --accent-orange-border: rgba(251, 116, 85, 0.34);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --accent-yellow: #e7f256;
+  --accent-yellow-soft: rgba(231, 242, 86, 0.10);
+
+  /* Inverted monochrome primary CTA */
+  --cta-bg: #e3e5e1;
+  --cta-bg-hover: #ffffff;
+  --cta-ink: #040804;
+
+  /* Legacy alias variables used by any inner elements */
+  --color-bg: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-2: var(--bg-elevated);
+  --color-surface-3: var(--bg-interactive);
+  --color-border: var(--border-hairline);
+  --color-border-strong: var(--border-subtle);
+  --color-ink: var(--text-primary);
+  --color-ink-2: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent-green);
+  --color-accent-soft: var(--accent-green-soft);
+  --color-pq: var(--accent-purple);
+  --color-pq-soft: var(--accent-purple-soft);
+  --color-success: var(--accent-green);
+  --color-success-soft: var(--accent-green-soft);
+  --color-warning: var(--accent-yellow);
+  --color-warning-soft: var(--accent-yellow-soft);
+  --color-danger: var(--accent-orange);
+  --color-danger-soft: var(--accent-orange-soft);
+
+  /* Typography */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", "SFMono-Regular", ui-monospace, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-pill: 48px;
 }

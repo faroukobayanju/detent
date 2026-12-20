@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -78,6 +78,11 @@ export function BlindPolicyTab({
   const [busy, setBusy] = useState<boolean>(false);
   const [result, setResult] = useState<ProverResult | null>(null);
 
+  useEffect(() => {
+    setResult(null);
+    setSelectedRuleIndex(0);
+  }, [vaultId]);
+
   const onChainRootHex = blindPolicy
     ? toHex(blindPolicy.policyRoot)
     : isOwnSandboxVault && sandbox
@@ -136,191 +141,130 @@ export function BlindPolicyTab({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Card */}
-      <section className="bv-card p-5 space-y-2">
+    <div className="space-y-5">
+      <section className="dt-panel p-5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <EyeOff className="h-5 w-5" style={{ color: "var(--color-accent)" }} />
-            <h2 className="text-base font-semibold">ZK Blind Policy Studio</h2>
+            <EyeOff className="h-4 w-4" style={{ color: "var(--accent-purple)" }} />
+            <h2 className="text-base font-medium">ZK Blind Policy Studio</h2>
           </div>
-          <span
-            className="font-mono-tabular rounded px-2 py-0.5 text-[11px] font-medium"
-            style={{
-              backgroundColor: "var(--color-accent-soft)",
-              color: "var(--color-accent)",
-            }}
-          >
-            Protocol 25 · BN254 Groth16 · 256B Proof
+          <span className="dt-badge dt-badge-purple font-mono-tabular">
+            Protocol 25 · BN254 Groth16 · 256B
           </span>
         </div>
-        <p className="text-xs leading-relaxed max-w-3xl" style={{ color: "var(--color-muted)" }}>
-          Institutional CFOs cannot publish plaintext vendor allowlists or per-transaction payout caps on public block explorers where competitors and attackers can read them. BellVault commits a single opaque 32-byte Poseidon Merkle root on-chain; during payout, the browser generates a 256-byte Groth16 proof verified natively by Protocol 25 <span className="font-mono-tabular">bn254().pairing_check</span> inside <span className="font-mono-tabular">__check_auth</span> — proving rule membership and cap compliance without disclosing the policy.
+        <p className="text-xs leading-relaxed max-w-3xl" style={{ color: "var(--text-muted)" }}>
+          Institutional CFOs cannot publish plaintext vendor allowlists or per-transaction caps on public block explorers. Detent commits a single opaque 32-byte Poseidon Merkle root on-chain; payouts submit a 256-byte Groth16 proof verified natively by <code>bn254().pairing_check</code> inside <code>__check_auth</code>.
         </p>
       </section>
 
-      {/* Q-Day Permanent Pause Notice */}
       {isQuantumEmergency && (
         <div
-          className="rounded-lg border px-4 py-3 text-xs flex items-start gap-2.5"
+          className="rounded-[10px] border px-4 py-3 text-xs flex items-start gap-2.5"
           style={{
-            backgroundColor: "var(--color-danger-soft)",
-            borderColor: "var(--color-danger)",
-            color: "var(--color-danger)",
+            backgroundColor: "var(--accent-orange-soft)",
+            borderColor: "var(--accent-orange-border)",
+            color: "var(--accent-orange)",
           }}
         >
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <div className="font-semibold">
-              BN254 ZK Proofs Paused Permanently — Q-DAY · PQ-ONLY MODE
-            </div>
+            <div className="font-medium">BN254 ZK Proofs Paused Permanently — Q-DAY · PQ-ONLY MODE</div>
             <div>
-              Because BN254 elliptic-curve pairings are not post-quantum resistant, the Quantum Canary has permanently disabled Blind Policy proof authorization on-chain (<span className="font-mono-tabular">QuantumEmergencyPqOnly #16</span>). Only the 3,309B FIPS 204 ML-DSA-65 master root remains active.
+              Because BN254 pairings are not post-quantum resistant, the Quantum Canary has permanently disabled Blind Policy proof authorization (<code>QuantumEmergencyPqOnly #16</code>). Only the 3,309B FIPS 204 ML-DSA-65 master root remains active.
             </div>
           </div>
         </div>
       )}
 
       {/* 2-Column Comparison Panel */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Left: Private CFO Policy (Browser-Only) */}
-        <section className="bv-card p-5 space-y-4">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="dt-panel p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Lock className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
-              <h3 className="text-sm font-semibold">Private CFO Policy (Browser-Only)</h3>
+              <Lock className="h-4 w-4" style={{ color: "var(--accent-purple)" }} />
+              <h3 className="text-sm font-medium">Private CFO Policy (Browser-Only)</h3>
             </div>
-            <span
-              className="rounded px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                backgroundColor: "var(--color-surface-2)",
-                color: "var(--color-ink-2)",
-              }}
-            >
-              Never Sent On-Chain
-            </span>
+            <span className="dt-badge">Off-Chain</span>
           </div>
 
           {isOwnSandboxVault && rules.length > 0 ? (
             <div className="space-y-2.5">
               {rules.map((rule, idx) => (
-                <div
-                  key={`${rule.label}-${idx}`}
-                  className="rounded-lg border p-3.5 text-xs space-y-1.5"
-                  style={{
-                    backgroundColor: "var(--color-surface-2)",
-                    borderColor: "var(--color-border)",
-                  }}
-                >
+                <div key={`${rule.label}-${idx}`} className="dt-panel-inner p-3.5 text-xs space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold">
+                    <span className="font-medium" style={{ color: "var(--text-primary)" }}>
                       Rule {idx} · {rule.label}
                     </span>
-                    <span
-                      className="font-mono-tabular rounded px-1.5 py-0.5 text-[11px] font-medium"
-                      style={{
-                        backgroundColor: "var(--color-accent-soft)",
-                        color: "var(--color-accent)",
-                      }}
-                    >
+                    <span className="dt-badge dt-badge-purple font-mono-tabular">
                       cap {formatXlm(BigInt(rule.secretPerTxCap))} XLM
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2" style={{ color: "var(--color-muted)" }}>
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2" style={{ color: "var(--text-muted)" }}>
                     <div>
                       Recipient:{" "}
-                      <span className="font-mono-tabular" style={{ color: "var(--color-ink-2)" }}>
+                      <span className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
                         {shortAddr(rule.recipient, 6, 6)}
                       </span>
                     </div>
                     <div>
                       Salt (128-bit):{" "}
-                      <span className="font-mono-tabular" style={{ color: "var(--color-ink-2)" }}>
+                      <span className="font-mono-tabular" style={{ color: "var(--text-secondary)" }}>
                         {maskSalt(rule.secretSalt)}
                       </span>
                     </div>
                   </div>
                 </div>
               ))}
-              <p className="text-[11px]" style={{ color: "var(--color-muted)" }}>
-                Stored exclusively in your browser&apos;s <span className="font-mono-tabular">localStorage</span>. Stellar validators only ever see the Poseidon root on the right.
+              <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Stored exclusively in browser <code>localStorage</code>. Stellar validators only ever see the Poseidon root.
               </p>
             </div>
           ) : (
             <div
-              className="rounded-lg border border-dashed p-5 text-xs space-y-2"
+              className="rounded-[7px] border border-dashed p-5 text-xs space-y-2"
               style={{
-                backgroundColor: "var(--color-surface-2)",
-                borderColor: "var(--color-border-strong)",
-                color: "var(--color-muted)",
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-muted)",
               }}
             >
-              <div className="font-semibold" style={{ color: "var(--color-ink)" }}>
+              <div className="font-medium" style={{ color: "var(--text-primary)" }}>
                 Hidden — only the commitment below exists on Stellar Testnet
               </div>
               <p className="leading-relaxed">
-                This is the public read-only demo vault. Its vendor addresses, per-transaction payout caps, and random 128-bit salts are kept off-chain by the vault operator. Launch your own personal sandbox vault to inspect private rules and generate live 256-byte Groth16 proofs in this browser.
+                This is the public read-only demo vault. Its vendor addresses, per-transaction payout caps, and random 128-bit salts remain off-chain. Launch your own Sandbox Vault to inspect private rules and generate live 256-byte Groth16 proofs in this browser.
               </p>
             </div>
           )}
         </section>
 
-        {/* Right: What Stellar Expert Sees (On-Chain) */}
-        <section className="bv-card p-5 space-y-4">
+        <section className="dt-panel p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4" style={{ color: "var(--color-success)" }} />
-              <h3 className="text-sm font-semibold">What Stellar Expert Sees (On-Chain)</h3>
+              <ShieldCheck className="h-4 w-4" style={{ color: "var(--accent-green)" }} />
+              <h3 className="text-sm font-medium">What Stellar Expert Sees (On-Chain)</h3>
             </div>
             {blindPolicy?.enabled ? (
-              <span
-                className="rounded px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  backgroundColor: "var(--color-success-soft)",
-                  color: "var(--color-success)",
-                }}
-              >
-                enabled: true
-              </span>
+              <span className="dt-badge dt-badge-green font-mono-tabular">enabled: true</span>
             ) : blindPolicy ? (
-              <span
-                className="rounded px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  backgroundColor: "var(--color-warning-soft)",
-                  color: "var(--color-warning)",
-                }}
-              >
+              <span className="dt-badge font-mono-tabular" style={{ color: "var(--accent-yellow)" }}>
                 enabled: false
               </span>
             ) : (
-              <span
-                className="rounded px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  backgroundColor: "var(--color-surface-3)",
-                  color: "var(--color-muted)",
-                }}
-              >
-                Not Configured
-              </span>
+              <span className="dt-badge">Not Configured</span>
             )}
           </div>
 
-          <div
-            className="rounded-lg border p-3.5 space-y-2 text-xs"
-            style={{
-              backgroundColor: "var(--color-surface-2)",
-              borderColor: "var(--color-border)",
-            }}
-          >
-            <div className="font-medium" style={{ color: "var(--color-ink-2)" }}>
+          <div className="dt-panel-inner p-3.5 space-y-2 text-xs">
+            <div style={{ color: "var(--text-secondary)" }}>
               policyRoot (32-byte Poseidon BN254 Merkle Root)
             </div>
             <div
-              className="font-mono-tabular strkey-wrap rounded border px-2.5 py-2 text-[11px]"
+              className="font-mono-tabular strkey-wrap rounded-[6px] border px-2.5 py-2 text-[11px]"
               style={{
-                backgroundColor: "var(--color-surface)",
-                borderColor: "var(--color-border)",
-                color: "var(--color-accent)",
+                backgroundColor: "var(--bg-recessed)",
+                borderColor: "var(--border-hairline)",
+                color: "var(--accent-green)",
               }}
             >
               {onChainRootHex ? `0x${onChainRootHex}` : "—"}
@@ -328,100 +272,72 @@ export function BlindPolicyTab({
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div
-              className="rounded border p-2.5"
-              style={{
-                backgroundColor: "var(--color-surface-2)",
-                borderColor: "var(--color-border)",
-              }}
-            >
-              <div style={{ color: "var(--color-muted)" }}>Proof System</div>
-              <div className="font-mono-tabular mt-0.5 font-semibold">BN254 Groth16</div>
+            <div className="dt-panel-inner p-3">
+              <div style={{ color: "var(--text-muted)" }}>Proof System</div>
+              <div className="font-mono-tabular mt-0.5 font-medium">BN254 Groth16</div>
             </div>
-            <div
-              className="rounded border p-2.5"
-              style={{
-                backgroundColor: "var(--color-surface-2)",
-                borderColor: "var(--color-border)",
-              }}
-            >
-              <div style={{ color: "var(--color-muted)" }}>Circuit Constraints</div>
-              <div className="font-mono-tabular mt-0.5 font-semibold">3,084</div>
+            <div className="dt-panel-inner p-3">
+              <div style={{ color: "var(--text-muted)" }}>Circuit Constraints</div>
+              <div className="font-mono-tabular mt-0.5 font-medium">3,084</div>
             </div>
-            <div
-              className="rounded border p-2.5"
-              style={{
-                backgroundColor: "var(--color-surface-2)",
-                borderColor: "var(--color-border)",
-              }}
-            >
-              <div style={{ color: "var(--color-muted)" }}>Proof Footprint</div>
-              <div className="font-mono-tabular mt-0.5 font-semibold">256 B (64+128+64)</div>
+            <div className="dt-panel-inner p-3">
+              <div style={{ color: "var(--text-muted)" }}>Proof Footprint</div>
+              <div className="font-mono-tabular mt-0.5 font-medium">256 B (64+128+64)</div>
             </div>
-            <div
-              className="rounded border p-2.5"
-              style={{
-                backgroundColor: "var(--color-surface-2)",
-                borderColor: "var(--color-border)",
-              }}
-            >
-              <div style={{ color: "var(--color-muted)" }}>Host Primitive</div>
-              <div className="font-mono-tabular mt-0.5 font-semibold">bn254().pairing_check</div>
+            <div className="dt-panel-inner p-3">
+              <div style={{ color: "var(--text-muted)" }}>Host Primitive</div>
+              <div className="font-mono-tabular mt-0.5 font-medium">pairing_check</div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span style={{ color: "var(--color-muted)" }}>
-              Protocol 25 · Depth-4 Poseidon Tree (16 max rules)
+            <span style={{ color: "var(--text-muted)" }}>
+              Depth-4 Poseidon Tree (16 max rules)
             </span>
             <a
               href={stellarExpertContractUrl(vaultId)}
               target="_blank"
               rel="noreferrer"
               className="font-mono-tabular inline-flex items-center gap-1 hover:underline"
-              style={{ color: "var(--color-accent)" }}
+              style={{ color: "var(--accent-cyan)" }}
             >
-              Inspect on Stellar Expert
+              Stellar Expert
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
         </section>
       </div>
 
-      {/* Interactive ZK Prover Card */}
-      <section className="bv-card p-5 space-y-4">
+      {/* Interactive ZK Prover */}
+      <section className="dt-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold">Interactive In-Browser Groth16 Prover</h3>
-            <p className="mt-0.5 text-xs" style={{ color: "var(--color-muted)" }}>
-              Compiles the witness locally using <span className="font-mono-tabular">/zk/blind_policy.wasm</span> and <span className="font-mono-tabular">/zk/blind_policy_final.zkey</span>, then submits the 256-byte proof directly to Stellar Testnet.
+            <h3 className="text-sm font-medium">Interactive In-Browser Groth16 Prover</h3>
+            <p className="mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
+              Compiles the witness locally using <code>/zk/blind_policy.wasm</code> and <code>/zk/blind_policy_final.zkey</code>, then submits the 256-byte proof to Testnet.
             </p>
           </div>
           {!isOwnSandboxVault && (
-            <button
-              type="button"
-              onClick={onLaunchSandbox}
-              className="bv-btn bv-btn-primary"
-            >
+            <button type="button" onClick={onLaunchSandbox} className="dt-btn dt-btn-primary">
               <Sparkles className="h-3.5 w-3.5" />
               <span>Launch Sandbox Vault</span>
             </button>
           )}
         </div>
 
-        <form onSubmit={handleProveAndExecute} className="space-y-4">
+        <form onSubmit={(e) => void handleProveAndExecute(e)} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-1.5">
               <label
                 htmlFor="zk-rule-select"
                 className="block text-xs font-medium"
-                style={{ color: "var(--color-ink-2)" }}
+                style={{ color: "var(--text-secondary)" }}
               >
                 Private Policy Rule
               </label>
               <select
                 id="zk-rule-select"
-                className="bv-input"
+                className="dt-input"
                 value={selectedRuleIndex}
                 onChange={(e) => setSelectedRuleIndex(Number(e.target.value))}
                 disabled={!isOwnSandboxVault || busy || isQuantumEmergency}
@@ -442,7 +358,7 @@ export function BlindPolicyTab({
               <label
                 htmlFor="zk-amount-input"
                 className="block text-xs font-medium"
-                style={{ color: "var(--color-ink-2)" }}
+                style={{ color: "var(--text-secondary)" }}
               >
                 Payout Amount (XLM)
               </label>
@@ -451,7 +367,7 @@ export function BlindPolicyTab({
                   id="zk-amount-input"
                   type="text"
                   inputMode="decimal"
-                  className="bv-input font-mono-tabular flex-1 min-w-[140px]"
+                  className="dt-input font-mono-tabular flex-1 min-w-[140px]"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                   disabled={!isOwnSandboxVault || busy || isQuantumEmergency}
@@ -461,7 +377,7 @@ export function BlindPolicyTab({
                   type="button"
                   onClick={() => setAmountInput("15")}
                   disabled={!isOwnSandboxVault || busy || isQuantumEmergency}
-                  className="bv-btn bv-btn-secondary text-xs"
+                  className="dt-btn dt-btn-ghost dt-btn-sm"
                 >
                   15 XLM (Valid)
                 </button>
@@ -469,9 +385,9 @@ export function BlindPolicyTab({
                   type="button"
                   onClick={() => setAmountInput("60")}
                   disabled={!isOwnSandboxVault || busy || isQuantumEmergency}
-                  className="bv-btn bv-btn-danger text-xs"
+                  className="dt-btn dt-btn-danger dt-btn-sm"
                 >
-                  60 XLM (Over Secret Cap → Fails Proof!)
+                  60 XLM (Over Cap)
                 </button>
               </div>
             </div>
@@ -480,66 +396,59 @@ export function BlindPolicyTab({
           <button
             type="submit"
             disabled={!isOwnSandboxVault || busy || isQuantumEmergency}
-            data-state={busy ? "loading" : result?.kind === "ok" ? "success" : result?.kind === "err" ? "error" : "default"}
-            className="bv-btn bv-btn-primary w-full sm:w-auto"
+            data-state={busy ? "loading" : "default"}
+            className="dt-btn dt-btn-primary w-full sm:w-auto"
           >
-            {busy ? (
-              <RefreshCw className="h-4 w-4 animate-spin" />
-            ) : (
-              <ShieldCheck className="h-4 w-4" />
-            )}
+            {busy ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
             <span>
               {busy
-                ? "Generating 256B Groth16 Proof & Submitting…"
-                : "Generate 256B Groth16 Proof & Execute Payout"}
+                ? "Generating 256B Groth16 Proof…"
+                : "Generate 256B Groth16 Proof & Execute"}
             </span>
           </button>
         </form>
 
         {result && (
           <div
-            className="rounded-lg border p-3.5 text-xs space-y-2"
+            className="rounded-[7px] border p-3.5 text-xs space-y-2"
             style={{
-              backgroundColor:
-                result.kind === "ok" ? "var(--color-success-soft)" : "var(--color-danger-soft)",
-              borderColor: result.kind === "ok" ? "var(--color-success)" : "var(--color-danger)",
-              color: result.kind === "ok" ? "var(--color-ink)" : "var(--color-danger)",
+              backgroundColor: result.kind === "ok" ? "var(--accent-green-soft)" : "var(--accent-orange-soft)",
+              borderColor: result.kind === "ok" ? "var(--accent-green-border)" : "var(--accent-orange-border)",
+              color: result.kind === "ok" ? "var(--text-primary)" : "var(--accent-orange)",
             }}
           >
             <div className="flex items-start gap-2">
               {result.kind === "ok" ? (
-                <CheckCircle2
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  style={{ color: "var(--color-success)" }}
-                />
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" style={{ color: "var(--accent-green)" }} />
               ) : (
                 <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
               )}
-              <div className="strkey-wrap leading-relaxed">{result.text}</div>
+              <div className="leading-relaxed">{result.text}</div>
             </div>
 
             {result.kind === "ok" && (
               <div
                 className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 font-mono-tabular text-[11px]"
-                style={{ color: "var(--color-ink-2)" }}
+                style={{ color: "var(--text-secondary)" }}
               >
                 {result.proveTimeMs !== undefined && (
                   <span>Prove time: {result.proveTimeMs.toLocaleString()} ms</span>
                 )}
                 <span>
-                  Sizes: pi_a {result.piABytes ?? 64}B · pi_b {result.piBBytes ?? 128}B · pi_c{" "}
-                  {result.piCBytes ?? 64}B
+                  pi_a {result.piABytes ?? 64}B · pi_b {result.piBBytes ?? 128}B · pi_c {result.piCBytes ?? 64}B
                 </span>
                 {result.piAPreview && (
-                  <span className="strkey-wrap">pi_a: 0x{result.piAPreview}…</span>
+                  <span>
+                    pi_a: <span className="strkey-wrap">0x{result.piAPreview}…</span>
+                  </span>
                 )}
                 {result.txHash && (
                   <a
                     href={stellarExpertTxUrl(result.txHash)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 underline"
-                    style={{ color: "var(--color-accent)" }}
+                    className="inline-flex items-center gap-1 hover:underline"
+                    style={{ color: "var(--accent-green)" }}
                   >
                     Tx {shortAddr(result.txHash, 8, 8)}
                     <ExternalLink className="h-3 w-3" />

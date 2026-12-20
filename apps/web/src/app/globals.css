@@ -1,22 +1,58 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-html,
-body {
-  overflow-x: clip;
-  background-color: var(--color-bg);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    color-scheme: dark;
+  }
 
-h1,
-h2,
-h3,
-h4 {
-  font-style: normal;
-  overflow-wrap: anywhere;
-  min-width: 0;
+  ::selection {
+    background-color: var(--accent-green);
+    color: var(--bg-canvas);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 500;
+    font-style: normal;
+    text-wrap: balance;
+    min-width: 0;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    letter-spacing: 0.01em;
+    color: var(--text-primary);
+  }
 }
 
 .font-mono-tabular {
@@ -28,112 +64,235 @@ h4 {
   font-variant-numeric: tabular-nums;
 }
 
+/* Apply ONLY to raw StrKey addresses and hex digests, never prose sentences */
 .strkey-wrap {
   overflow-wrap: anywhere;
   word-break: break-all;
 }
 
-/* 8-state interactive discipline: default, hover, focus-visible, active, disabled, loading, error, success */
-.bv-btn {
+.hero-headline {
+  font-size: clamp(2.15rem, 4.1vw, 3.6rem);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+}
+
+.footer-glow {
+  background: radial-gradient(60% 100% at 50% 100%, rgba(127, 238, 100, 0.065) 0%, rgba(4, 8, 4, 0) 70%);
+}
+
+@layer components {
+/* Surfaces */
+.dt-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+}
+
+.dt-panel-inner {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+
+.dt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: var(--radius-pill);
+  padding: 0.2rem 0.58rem;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-interactive);
+  color: var(--text-secondary);
+}
+
+.dt-badge-green {
+  border-color: var(--accent-green-border);
+  background-color: var(--accent-green-soft);
+  color: var(--accent-green);
+}
+
+.dt-badge-cyan {
+  border-color: var(--accent-cyan-border);
+  background-color: var(--accent-cyan-soft);
+  color: var(--accent-cyan);
+}
+
+.dt-badge-purple {
+  border-color: var(--accent-purple-border);
+  background-color: var(--accent-purple-soft);
+  color: var(--accent-purple);
+}
+
+.dt-badge-orange {
+  border-color: var(--accent-orange-border);
+  background-color: var(--accent-orange-soft);
+  color: var(--accent-orange);
+}
+
+/* Pill buttons matching Modal v2 control grammar */
+.dt-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   white-space: nowrap;
-  border-radius: var(--radius-sm);
-  font-size: 0.875rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.84rem;
   font-weight: 500;
-  padding: 0.5rem 0.9rem;
+  line-height: 1;
+  padding: 0.62rem 1.05rem;
   border: 1px solid transparent;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 80ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
   cursor: pointer;
 }
 
-.bv-btn:focus-visible {
-  outline: 2px solid var(--color-focus);
+.dt-btn:focus-visible {
+  outline: 2px solid var(--accent-green);
   outline-offset: 2px;
 }
 
-.bv-btn:active:not(:disabled) {
-  transform: translateY(1px);
+.dt-btn:disabled {
+  background-color: var(--bg-interactive);
+  border-color: var(--border-hairline);
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
-.bv-btn:disabled {
+.dt-btn-primary {
+  background-color: var(--cta-bg);
+  color: var(--cta-ink);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.dt-btn-primary:hover:not(:disabled) {
+  background-color: var(--cta-bg-hover);
+}
+
+.dt-btn-primary[data-state="loading"] {
+  opacity: 0.72;
+  cursor: progress;
+}
+
+.dt-btn-ghost {
+  background-color: rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(6px);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.dt-btn-ghost:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.09);
+  border-color: var(--border-strong);
+  color: var(--text-bright);
+}
+
+.dt-btn-danger {
+  background-color: var(--accent-orange-soft);
+  color: var(--accent-orange);
+  border-color: var(--accent-orange-border);
+}
+
+.dt-btn-danger:hover:not(:disabled) {
+  background-color: rgba(251, 116, 85, 0.22);
+  border-color: var(--accent-orange);
+  color: #ffd5cb;
+}
+
+.dt-btn-sm {
+  padding: 0.44rem 0.78rem;
+  font-size: 0.78rem;
+}
+
+/* Inputs */
+.dt-input {
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-recessed);
+  color: var(--text-primary);
+  padding: 0.56rem 0.78rem;
+  font-size: 0.85rem;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.dt-input::placeholder {
+  color: var(--text-muted);
+}
+
+.dt-input:focus-visible {
+  outline: none;
+  border-color: var(--accent-green);
+  box-shadow: 0 0 0 1px var(--accent-green);
+}
+
+.dt-input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.bv-btn-primary {
-  background-color: var(--color-accent);
-  color: var(--color-accent-ink);
-}
-
-.bv-btn-primary:hover:not(:disabled) {
-  background-color: var(--color-accent-hover);
-}
-
-.bv-btn-primary:active:not(:disabled) {
-  background-color: var(--color-accent-active);
-}
-
-.bv-btn-primary[data-state="loading"] {
-  opacity: 0.78;
-  cursor: progress;
-}
-
-.bv-btn-primary[data-state="success"] {
-  background-color: var(--color-success);
-}
-
-.bv-btn-primary[data-state="error"] {
-  background-color: var(--color-danger);
-}
-
-.bv-btn-secondary {
-  background-color: var(--color-surface);
-  color: var(--color-ink);
-  border-color: var(--color-border-strong);
-}
-
-.bv-btn-secondary:hover:not(:disabled) {
-  background-color: var(--color-surface-2);
-}
-
-.bv-btn-danger {
-  background-color: var(--color-danger-soft);
-  color: var(--color-danger);
-  border-color: var(--color-danger);
-}
-
-.bv-btn-danger:hover:not(:disabled) {
-  background-color: var(--color-danger);
-  color: var(--color-accent-ink);
-}
-
-.bv-card {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-}
-
-.bv-input {
+/* Hairline tables */
+.dt-table {
   width: 100%;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border-strong);
-  background-color: var(--color-surface);
-  color: var(--color-ink);
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.8rem;
 }
 
-.bv-input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-  border-color: var(--color-accent);
+.dt-table thead tr {
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
 }
 
-.bv-input:disabled {
-  background-color: var(--color-surface-2);
-  opacity: 0.65;
-  cursor: not-allowed;
+.dt-table th {
+  padding: 0.65rem 0.75rem 0.65rem 0;
+  font-weight: 500;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dt-table tbody tr {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.dt-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.dt-table td {
+  padding: 0.8rem 0.75rem 0.8rem 0;
+  vertical-align: top;
+}
+}
+
+/* Subtle pulsing status indicator */
+@keyframes detent-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.status-dot-live {
+  animation: detent-pulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot-live {
+    animation: none;
+  }
+}
+
+/* Horizontal scrollbar hiding for tight mobile tab strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
