@@ -20,6 +20,12 @@ import {
   signVaultAuthEntryMaster,
 } from "./crypto.js";
 import { deriveVirtualIban } from "./muxed.js";
+import {
+  type BlindPolicyTree,
+  type SerializedGroth16Proof,
+  type SerializedGroth16Vk,
+  signVaultAuthEntryZkBlind,
+} from "./zk.js";
 
 export const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
 export const TESTNET_PASSPHRASE = Networks.TESTNET;
@@ -67,6 +73,8 @@ export interface SubmittedTxResult {
   returnValue?: unknown;
   mlDsaSignature?: Uint8Array;
   authPayload?: Uint8Array;
+  zkProof?: SerializedGroth16Proof;
+  proveTimeMs?: number;
 }
 
 function extractContractErrorFromScVal(val: unknown): number | null {
@@ -227,6 +235,48 @@ export class BellVaultClient {
     return Boolean(await this.simulateRead(this.contract.call("is_frozen")));
   }
 
+  async isQuantumEmergency(): Promise<boolean> {
+    return Boolean(await this.simulateRead(this.contract.call("is_quantum_emergency")));
+  }
+
+  async getFactory(): Promise<string | null> {
+    const raw = await this.simulateRead<string | null | undefined>(this.contract.call("get_factory"));
+    return raw ? String(raw) : null;
+  }
+
+  async getBlindPolicy(): Promise<{ policyRoot: Uint8Array; enabled: boolean } | null> {
+    const raw = await this.simulateRead<Record<string, unknown> | null | undefined>(
+      this.contract.call("get_blind_policy"),
+    );
+    if (!raw) return null;
+    return {
+      policyRoot: new Uint8Array(raw.policy_root as Uint8Array),
+      enabled: Boolean(raw.enabled),
+    };
+  }
+
+  async getQuantumCanary(): Promise<{
+    canaryPk: Uint8Array;
+    bountyToken: string;
+    bountyAmount: bigint;
+    tripped: boolean;
+    trippedAt: bigint;
+    claimant: string | null;
+  } | null> {
+    const raw = await this.simulateRead<Record<string, unknown> | null | undefined>(
+      this.contract.call("get_quantum_canary"),
+    );
+    if (!raw) return null;
+    return {
+      canaryPk: new Uint8Array(raw.canary_pk as Uint8Array),
+      bountyToken: String(raw.bounty_token),
+      bountyAmount: BigInt(raw.bounty_amount as bigint | number),
+      tripped: Boolean(raw.tripped),
+      trippedAt: BigInt(raw.tripped_at as bigint | number),
+      claimant: raw.claimant ? String(raw.claimant) : null,
+    };
+  }
+
   async getPqRoot(): Promise<Uint8Array> {
     const raw = await this.simulateRead<Uint8Array>(this.contract.call("get_pq_root"));
     return new Uint8Array(raw);
@@ -339,7 +389,15 @@ export class BellVaultClient {
     operation: xdr.Operation,
     authMode:
       | { kind: "master"; mlDsaSecretKey: Uint8Array }
-      | { kind: "delegate"; delegateKeypair: Keypair },
+      | { kind: "delegate"; delegateKeypair: Keypair }
+      | {
+          kind: "zk";
+          tree: BlindPolicyTree;
+          ruleIndex: number;
+          amount: bigint;
+          wasmUrl: string;
+          zkeyUrl: string;
+        },
   ): Promise<SubmittedTxResult> {
     const payerPub = getPayerPublicKey(payer);
     const account = await this.server.getAccount(payerPub);
@@ -363,6 +421,8 @@ export class BellVaultClient {
 
     let mlDsaSignature: Uint8Array | undefined;
     let authPayload: Uint8Array | undefined;
+    let zkProof: SerializedGroth16Proof | undefined;
+    let proveTimeMs: number | undefined;
 
     const signedAuth: xdr.SorobanAuthorizationEntry[] = [];
     for (const entry of rawAuth) {
@@ -379,6 +439,18 @@ export class BellVaultClient {
         );
         mlDsaSignature = res.signature;
         authPayload = res.payload;
+        signedAuth.push(res.entry);
+      } else if (authMode.kind === "zk") {
+        const res = await signVaultAuthEntryZkBlind(entry, validUntil, this.networkPassphrase, {
+          tree: authMode.tree,
+          ruleIndex: authMode.ruleIndex,
+          amount: authMode.amount,
+          wasmUrl: authMode.wasmUrl,
+          zkeyUrl: authMode.zkeyUrl,
+        });
+        authPayload = res.payload;
+        zkProof = res.proof;
+        proveTimeMs = res.proveTimeMs;
         signedAuth.push(res.entry);
       } else {
         const res = await signVaultAuthEntryDelegate(
@@ -418,7 +490,7 @@ export class BellVaultClient {
 
     const assembled = StellarRpc.assembleTransaction(txWithAuth, finalSim).build();
     const sent = await signAndSendTx(this.server, assembled, payer, this.networkPassphrase);
-    return { ...sent, mlDsaSignature, authPayload };
+    return { ...sent, mlDsaSignature, authPayload, zkProof, proveTimeMs };
   }
 
   /**
@@ -533,6 +605,145 @@ export class BellVaultClient {
   }
 
   /**
+   * Configures the BN254 Groth16 blind-policy verifier on-chain. Requires ML-DSA-65 master auth.
+   * Struct map keys are strictly alphabetical: `alpha_g1`, `beta_g2`, `delta_g2`, `gamma_g2`, `ic`.
+   */
+  async setBlindPolicy(
+    payer: FeePayerSigner,
+    mlDsaSecretKey: Uint8Array,
+    params: { policyRoot: Uint8Array; vk: SerializedGroth16Vk; enabled: boolean },
+  ): Promise<SubmittedTxResult> {
+    if (params.policyRoot.length !== 32) {
+      throw new RangeError(`Expected 32-byte policyRoot, got ${params.policyRoot.length}`);
+    }
+    if (params.vk.ic.length !== 6) {
+      throw new RangeError(`Expected Groth16 VK with 6 IC points, got ${params.vk.ic.length}`);
+    }
+    const vkMap = xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("alpha_g1"),
+        val: xdr.ScVal.scvBytes(params.vk.alpha_g1),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("beta_g2"),
+        val: xdr.ScVal.scvBytes(params.vk.beta_g2),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("delta_g2"),
+        val: xdr.ScVal.scvBytes(params.vk.delta_g2),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("gamma_g2"),
+        val: xdr.ScVal.scvBytes(params.vk.gamma_g2),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol("ic"),
+        val: xdr.ScVal.scvVec(params.vk.ic.map((pt) => xdr.ScVal.scvBytes(pt))),
+      }),
+    ]);
+
+    const op = this.contract.call(
+      "set_blind_policy",
+      xdr.ScVal.scvBytes(params.policyRoot),
+      vkMap,
+      xdr.ScVal.scvBool(params.enabled),
+    );
+    return this.invokeWithVaultAuth(payer, op, { kind: "master", mlDsaSecretKey });
+  }
+
+  /**
+   * Executes a SAC `transfer(from: vaultId, to, amount)` authorized by a BN254 Groth16 blind policy proof.
+   */
+  async executeZkBlindPayout(
+    payer: FeePayerSigner,
+    params: {
+      tokenContractId: string;
+      recipient: string;
+      amount: bigint;
+      tree: BlindPolicyTree;
+      ruleIndex: number;
+      wasmUrl: string;
+      zkeyUrl: string;
+    },
+  ): Promise<SubmittedTxResult & { zkProof: SerializedGroth16Proof; proveTimeMs: number }> {
+    const token = new Contract(params.tokenContractId);
+    const op = token.call(
+      "transfer",
+      Address.fromString(this.vaultId).toScVal(),
+      Address.fromString(params.recipient).toScVal(),
+      nativeToScVal(params.amount, { type: "i128" }),
+    );
+    const res = await this.invokeWithVaultAuth(payer, op, {
+      kind: "zk",
+      tree: params.tree,
+      ruleIndex: params.ruleIndex,
+      amount: params.amount,
+      wasmUrl: params.wasmUrl,
+      zkeyUrl: params.zkeyUrl,
+    });
+    if (!res.zkProof || res.proveTimeMs === undefined) {
+      throw new Error("Expected ZK blind policy proof from vault authorization step");
+    }
+    return { ...res, zkProof: res.zkProof, proveTimeMs: res.proveTimeMs };
+  }
+
+  /**
+   * Configures the vault's Quantum Canary circuit breaker. Requires ML-DSA-65 master auth.
+   */
+  async configureQuantumCanary(
+    payer: FeePayerSigner,
+    mlDsaSecretKey: Uint8Array,
+    params: { canaryPk: Uint8Array; bountyToken: string; bountyAmount: bigint },
+  ): Promise<SubmittedTxResult> {
+    if (params.canaryPk.length !== 32) {
+      throw new RangeError(`Expected 32-byte canaryPk, got ${params.canaryPk.length}`);
+    }
+    const op = this.contract.call(
+      "configure_quantum_canary",
+      xdr.ScVal.scvBytes(params.canaryPk),
+      Address.fromString(params.bountyToken).toScVal(),
+      nativeToScVal(params.bountyAmount, { type: "i128" }),
+    );
+    return this.invokeWithVaultAuth(payer, op, { kind: "master", mlDsaSecretKey });
+  }
+
+  /**
+   * Permissionlessly trips this vault's Quantum Canary with an Ed25519 signature over `CANARY_DOMAIN_MSG`.
+   */
+  async tripQuantumCanary(
+    payer: FeePayerSigner,
+    claimant: string,
+    signature64: Uint8Array,
+  ): Promise<SubmittedTxResult> {
+    if (signature64.length !== 64) {
+      throw new RangeError(`Expected 64-byte Ed25519 canary signature, got ${signature64.length}`);
+    }
+    const payerPub = getPayerPublicKey(payer);
+    const account = await this.server.getAccount(payerPub);
+
+    const tx = new TransactionBuilder(account, {
+      fee: "300000",
+      networkPassphrase: this.networkPassphrase,
+    })
+      .addOperation(
+        this.contract.call(
+          "trip_quantum_canary",
+          Address.fromString(claimant).toScVal(),
+          xdr.ScVal.scvBytes(signature64),
+        ),
+      )
+      .setTimeout(60)
+      .build();
+
+    const sim = await this.server.simulateTransaction(tx);
+    if (!StellarRpc.Api.isSimulationSuccess(sim)) {
+      throw new Error(formatSimulationError(sim));
+    }
+    const assembled = StellarRpc.assembleTransaction(tx, sim).build();
+    return signAndSendTx(this.server, assembled, payer, this.networkPassphrase);
+  }
+
+  /**
    * Attempts a vault admin call signed by a delegated signer — expected to fail on-chain
    * with `SelfCallRequiresMaster (#14)` (used by the Red-Team Proof Lab).
    */
@@ -565,20 +776,67 @@ export class BellVaultFactoryClient {
     this.contract = new Contract(factoryId);
   }
 
-  async listVaults(): Promise<string[]> {
+  private async simulateRead<T>(operation: xdr.Operation): Promise<T> {
     const dummy = new Account(READONLY_DUMMY_PUBLIC, "0");
     const tx = new TransactionBuilder(dummy, {
       fee: "100000",
       networkPassphrase: this.networkPassphrase,
     })
-      .addOperation(this.contract.call("list_vaults"))
+      .addOperation(operation)
       .setTimeout(30)
       .build();
     const sim = await this.server.simulateTransaction(tx);
     if (!StellarRpc.Api.isSimulationSuccess(sim) || !sim.result) {
-      throw new Error(StellarRpc.Api.isSimulationError(sim) ? sim.error : "list_vaults failed");
+      throw new Error(StellarRpc.Api.isSimulationError(sim) ? sim.error : "Factory simulation failed");
     }
-    return (scValToNative(sim.result.retval) as string[]).map(String);
+    return scValToNative(sim.result.retval) as T;
+  }
+
+  async version(): Promise<number> {
+    return Number(await this.simulateRead(this.contract.call("version")));
+  }
+
+  async globalCanaryPk(): Promise<Uint8Array> {
+    const raw = await this.simulateRead<Uint8Array>(this.contract.call("global_canary_pk"));
+    return new Uint8Array(raw);
+  }
+
+  async isQuantumEmergency(): Promise<boolean> {
+    return Boolean(await this.simulateRead(this.contract.call("is_quantum_emergency")));
+  }
+
+  /**
+   * Permissionlessly trips the factory's global Q-Day canary across all deployed vaults.
+   */
+  async tripGlobalCanary(
+    payer: FeePayerSigner,
+    signature64: Uint8Array,
+  ): Promise<SubmittedTxResult> {
+    if (signature64.length !== 64) {
+      throw new RangeError(`Expected 64-byte Ed25519 global canary signature, got ${signature64.length}`);
+    }
+    const payerPub = getPayerPublicKey(payer);
+    const account = await this.server.getAccount(payerPub);
+
+    const tx = new TransactionBuilder(account, {
+      fee: "300000",
+      networkPassphrase: this.networkPassphrase,
+    })
+      .addOperation(this.contract.call("trip_global_canary", xdr.ScVal.scvBytes(signature64)))
+      .setTimeout(60)
+      .build();
+
+    const sim = await this.server.simulateTransaction(tx);
+    if (!StellarRpc.Api.isSimulationSuccess(sim)) {
+      throw new Error(formatSimulationError(sim));
+    }
+    const assembled = StellarRpc.assembleTransaction(tx, sim).build();
+    return signAndSendTx(this.server, assembled, payer, this.networkPassphrase);
+  }
+
+  async listVaults(): Promise<string[]> {
+    const rows = await this.simulateRead<string[]>(this.contract.call("list_vaults"));
+    return rows.map(String);
   }
 
   async deployVault(

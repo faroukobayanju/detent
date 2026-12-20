@@ -11,6 +11,8 @@ export const ML_DSA_65_PUBLIC_KEY_BYTES = 1952;
 export const ML_DSA_65_SECRET_KEY_BYTES = 4032;
 export const ML_DSA_65_SIGNATURE_BYTES = 3309;
 export const ML_DSA_CONTEXT = new TextEncoder().encode("bellvault-p30-v1");
+export const CANARY_DOMAIN_MSG = new TextEncoder().encode("BELLVAULT-QDAY-CANARY-V1");
+export const GLOBAL_CANARY_DOMAIN_MSG = new TextEncoder().encode("BELLVAULT-GLOBAL-QDAY-CANARY-V1");
 
 export interface MlDsa65Keypair {
   publicKey: Uint8Array;
@@ -39,6 +41,18 @@ const VAULT_ERROR_CATALOG: Record<number, { name: string; message: string }> = {
   13: { name: "InvalidDelegateKey", message: "Delegate Ed25519 public key does not match policy." },
   14: { name: "SelfCallRequiresMaster", message: "Vault administration requires ML-DSA-65 post-quantum master auth." },
   15: { name: "PocketNotFound", message: "Requested virtual pocket ID does not exist." },
+  16: {
+    name: "QuantumEmergencyPqOnly",
+    message:
+      "Q-Day Quantum Canary tripped! All classical keys (Ed25519 & BN254 ZK) are permanently disabled; only ML-DSA-65 survives.",
+  },
+  17: {
+    name: "InvalidZkProof",
+    message: "BN254 Groth16 zero-knowledge proof failed on-chain pairing verification.",
+  },
+  18: { name: "CanaryAlreadyTripped", message: "Quantum Canary has already been tripped." },
+  19: { name: "CanaryNotConfigured", message: "Quantum Canary is not configured on this vault." },
+  20: { name: "BlindPolicyNotConfigured", message: "ZK Blind Policy is not configured or disabled." },
 };
 
 export function generateMlDsa65Keypair(seed?: Uint8Array): MlDsa65Keypair {
@@ -139,6 +153,43 @@ export function encodeDelegateCap71ScVal(signerAddress: string): xdr.ScVal {
     xdr.ScVal.scvSymbol("DelegateCap71"),
     Address.fromString(signerAddress).toScVal(),
   ]);
+}
+
+/**
+ * Encodes `VaultSignature::ZkBlindPolicy(ZkBlindProof)` to Soroban XDR `ScVal`.
+ * Map keys are in strict alphabetical order (`pi_a`, `pi_b`, `pi_c`) matching Soroban struct encoding.
+ */
+export function encodeZkBlindPolicyScVal(proof: {
+  pi_a: Uint8Array;
+  pi_b: Uint8Array;
+  pi_c: Uint8Array;
+}): xdr.ScVal {
+  if (proof.pi_a.length !== 64) {
+    throw new RangeError(`Expected 64-byte BN254 G1 pi_a, got ${proof.pi_a.length}`);
+  }
+  if (proof.pi_b.length !== 128) {
+    throw new RangeError(`Expected 128-byte BN254 G2 pi_b, got ${proof.pi_b.length}`);
+  }
+  if (proof.pi_c.length !== 64) {
+    throw new RangeError(`Expected 64-byte BN254 G1 pi_c, got ${proof.pi_c.length}`);
+  }
+
+  const structMap = xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({
+      key: xdr.ScVal.scvSymbol("pi_a"),
+      val: xdr.ScVal.scvBytes(proof.pi_a),
+    }),
+    new xdr.ScMapEntry({
+      key: xdr.ScVal.scvSymbol("pi_b"),
+      val: xdr.ScVal.scvBytes(proof.pi_b),
+    }),
+    new xdr.ScMapEntry({
+      key: xdr.ScVal.scvSymbol("pi_c"),
+      val: xdr.ScVal.scvBytes(proof.pi_c),
+    }),
+  ]);
+
+  return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("ZkBlindPolicy"), structMap]);
 }
 
 /**
