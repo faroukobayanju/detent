@@ -38,8 +38,8 @@ Detent fuses four protocol upgrades that landed on Stellar during 2026 into a si
 |---|---|---|
 | **Protocol 30 &quot;Bell&quot; (CAP-84)** | Muxed Contract Addresses (`W…`) | One vault contract deterministically derives `2⁶⁴` memo-less deposit addresses (`32B contract hash + 8B u64 ID`). Incoming transfers emit `to_muxed_id` in immutable events; `@bellvault/sdk` reconciles every deposit directly from Soroban RPC `getEvents`. |
 | **Protocol 25 &quot;X-Ray&quot;** | BN254 Pairing + Poseidon Host Functions | Confidential vendor allowlists and per-tx caps live in a depth-4 Poseidon Merkle tree committed on-chain as one opaque 32-byte `policy_root`. Payouts submit a 256-byte Groth16 proof verified natively via `env.crypto().bn254().pairing_check` inside `__check_auth`. |
-| **Protocol 30 &quot;Bell&quot; (CAP-87)** | Native FIPS 204 ML-DSA-65 | Master governance (freeze/unfreeze, emergency sweeps even while frozen, delegate/pocket/policy management, upgrades, key rotation) verifies 3,309-byte lattice signatures (`1,952B` PK, domain context `b"bellvault-p30-v1"`) natively via `env.crypto().ml_dsa_65_verify`. |
-| **Protocol 27 &quot;Zipper&quot; (CAP-71) &amp; Protocol 28 (CAP-88)** | Delegated Auth &amp; Timestamp Safety | Daily ops bots run strict `DelegateCredential::Ed25519` vs `DelegateCredential::Cap71` policies with batch-split transfer accumulation, CAP-88 same-second-safe rolling 24-hour windows, and self-call admin blocking (`SelfCallRequiresMaster #14`). |
+| **Protocol 30 &quot;Bell&quot; (CAP-87)** | Native FIPS 204 ML-DSA-65 / ML-DSA-87 | Master governance (freeze/unfreeze, emergency sweeps even while frozen, delegate/pocket/policy management, upgrades, key rotation) verifies `3,309B` ML-DSA-65 (`1,952B` PK) **and** CNSA 2.0 `4,627B` ML-DSA-87 (`2,592B` PK, domain context `b"bellvault-p30-v1"`) natively via `env.crypto().ml_dsa_65_verify` / `ml_dsa_87_verify`, including live zero-address-change rotation. |
+| **Protocol 27 &quot;Zipper&quot; (CAP-71) &amp; Protocol 30 &quot;Bell&quot; (CAP-88)** | Delegated Auth &amp; Millisecond Close Times | Daily ops bots run strict `DelegateCredential::Ed25519` vs `DelegateCredential::Cap71` policies with batch-split transfer accumulation, CAP-88 same-second-safe rolling 24-hour windows (on **both** delegates and ZK blind policies), and self-call admin blocking (`SelfCallRequiresMaster #14`). |
 
 ### The Quantum Canary Circuit Breaker (Fail-Safe Detent)
 
@@ -79,43 +79,42 @@ A **detent** is a mechanical catch that snaps a mechanism into a fail-safe locke
 
 ## Live Stellar Protocol 30 Testnet Deployments & Verifiable Proofs
 
-Copied verbatim from [`packages/sdk/src/deployments.testnet.json`](packages/sdk/src/deployments.testnet.json) (`version: 2`, deployed on `https://soroban-testnet.stellar.org`):
+Copied verbatim from [`packages/sdk/src/deployments.testnet.json`](packages/sdk/src/deployments.testnet.json) (`version: 3`, deployed on `https://soroban-testnet.stellar.org`):
 
 ### Deployed Contracts & Parameters
 
 | Artifact | Value | Explorer |
 |---|---|---|
-| **BellVaultFactory (v2)** | `CCEHSESZRVK3MI4C77ZDCX7TWT7L6ZDJTT3OQMPPR3KLUHOCIKY6MUK3` | [View Contract](https://stellar.expert/explorer/testnet/contract/CCEHSESZRVK3MI4C77ZDCX7TWT7L6ZDJTT3OQMPPR3KLUHOCIKY6MUK3) |
-| **Pre-Seeded Demo Vault** | `CAVAV3OAE5C67G365BSSDHP6WBFY6YFCY5D3ABQHVNUVEZOYENDCCXXN` | [View Contract](https://stellar.expert/explorer/testnet/contract/CAVAV3OAE5C67G365BSSDHP6WBFY6YFCY5D3ABQHVNUVEZOYENDCCXXN) |
-| **Canary-Tripped Q-Day Proof Vault** | `CC7YJDHJ4T4677RXPC645VUDVPTJCKEMZXZAYLOSEDSHZ77FUEWLH5JT` | [View Contract](https://stellar.expert/explorer/testnet/contract/CC7YJDHJ4T4677RXPC645VUDVPTJCKEMZXZAYLOSEDSHZ77FUEWLH5JT) |
+| **BellVaultFactory (v3)** | `CBTUBTOYBXOYRKKZGCMEHWENFDWQTJCD7PAEDB3UUM56ANF766YUV5RC` | [View Contract](https://stellar.expert/explorer/testnet/contract/CBTUBTOYBXOYRKKZGCMEHWENFDWQTJCD7PAEDB3UUM56ANF766YUV5RC) |
+| **Pre-Seeded Demo Vault (v3)** | `CDRGYSQPD6KJS5FPZTK34ZQXT57OSV2JCPD4F5IHGPCM3JC3L6HD63QV` | [View Contract](https://stellar.expert/explorer/testnet/contract/CDRGYSQPD6KJS5FPZTK34ZQXT57OSV2JCPD4F5IHGPCM3JC3L6HD63QV) |
+| **Canary-Tripped + ML-DSA-87 Proof Vault** | `CAYNAXRPPPNH2MLCDSZV3RNBTGJ7IAIR7ANHPP2SU474SGWYOGVVBRTX` | [View Contract](https://stellar.expert/explorer/testnet/contract/CAYNAXRPPPNH2MLCDSZV3RNBTGJ7IAIR7ANHPP2SU474SGWYOGVVBRTX) |
 | **Native XLM SAC (Testnet)** | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | [View Contract](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
-| **BellVault WASM Hash** | `176f27d6919aa164e65c116c306a5bfec8257dbed7ecaa517ae0652de06fb9a4` | — |
-| **Demo Virtual IBAN (`#1042`)** | `WAVAV3OAE5C67G365BSSDHP6WBFY6YFCY5D3ABQHVNUVEZOYENDCCAAAAAAAAAAECJNJK` | — |
-| **Demo Blind Policy Root (Poseidon)** | `032ad5be86a8415a3542f1eafdbfef0e8b7dc6367ebfe36f698ea2b4975f7c22` | — |
-| **Demo PQ Root Prefix (ML-DSA-65)** | `88ff394f19524a80ec9fd9822202fd83cf751bb158f1d54a9b2dab56f8884c29` | — |
-| **Global Canary Ed25519 PK** | `52301965671b5b43651da7982cf02d35724d7c77f2f34306a1695d8f8d310476` | — |
-| **Demo Vault Canary Ed25519 PK** | `dc80bc2da9678aad8b04ca5292f0e0431c6a98056f111e3a1ebeb9dda72d87e5` | — |
-| **Recorded ZK Prove Time** | `580 ms` | — |
+| **BellVault v3 WASM Hash** | `ad11fc5aa7568449672d7f6a2def03cc586e6237c52ba3d5170d4e4aca4112f5` | — |
+| **Demo Virtual IBAN (`#1042`)** | `WDRGYSQPD6KJS5FPZTK34ZQXT57OSV2JCPD4F5IHGPCM3JC3L6HD6AAAAAAAAAAECKAJ6` | — |
+| **Demo Blind Policy Root (Poseidon)** | `1e082466d52b7deb7b979a04b10164f13f575386013dd0466899d35cc125d32c` | — |
+| **Demo Vault Canary Ed25519 PK** | `fb5d96e96d93755a5e80a20dda4510c0e5fd0f826a2c9e78771848e4f1d57843` | — |
+| **Recorded ZK Prove Time** | `653 ms` | — |
 
-### Setup & All 6 Verified On-Chain Proofs
+### Setup & All 6+ Verified On-Chain Proofs (v3)
 
 | Proof / Step | On-Chain Tx Hash / Result | Explorer Link |
 |---|---|---|
-| **Setup — Factory Deploy Demo Vault** | `b12e47e46dea6d768b8ebef959155e42aec17b3f9d37b9edd001fa2296daeaf6` | [View Tx](https://stellar.expert/explorer/testnet/tx/b12e47e46dea6d768b8ebef959155e42aec17b3f9d37b9edd001fa2296daeaf6) |
-| **Setup — Set Blind Policy Root & Groth16 VK** | `82766ace94338f38f5250a7bfa559e2a2fb68fe9b1d20e6a2bd16d54b3aa767b` | [View Tx](https://stellar.expert/explorer/testnet/tx/82766ace94338f38f5250a7bfa559e2a2fb68fe9b1d20e6a2bd16d54b3aa767b) |
-| **Setup — Configure Vault Quantum Canary** | `43208c5355786bd1bb0b41254f9db35ecd4373bb8934a285622c72527f508efe` | [View Tx](https://stellar.expert/explorer/testnet/tx/43208c5355786bd1bb0b41254f9db35ecd4373bb8934a285622c72527f508efe) |
-| **Proof 1 — Zero-Memo CAP-84 `W…` Deposit** | `bc68c2fd1431ec751158096562d92768be1a57caa36c35a60562ffbab1171f29` | [View Tx](https://stellar.expert/explorer/testnet/tx/bc68c2fd1431ec751158096562d92768be1a57caa36c35a60562ffbab1171f29) |
-| **Proof 1b — Second CAP-84 `W…` Deposit** | `49775bc5de3f9ce4f9db01a098bb7210285a96dcb6cb8dd6af1cae52fec85bb4` | [View Tx](https://stellar.expert/explorer/testnet/tx/49775bc5de3f9ce4f9db01a098bb7210285a96dcb6cb8dd6af1cae52fec85bb4) |
-| **Proof 2 — Allowed Delegated Payout** | `3517e894b632a9251b6b2e17a2e77532cc263ac9ed91abd68a218ee1a13e5b90` | [View Tx](https://stellar.expert/explorer/testnet/tx/3517e894b632a9251b6b2e17a2e77532cc263ac9ed91abd68a218ee1a13e5b90) |
+| **Setup — Factory Deploy Demo Vault (v3)** | `487c1922aea669ff26e8232e2d89133e01c25f63818d6ad36500f351b533f858` | [View Tx](https://stellar.expert/explorer/testnet/tx/487c1922aea669ff26e8232e2d89133e01c25f63818d6ad36500f351b533f858) |
+| **Setup — Set Blind Policy Root & 100 XLM Daily Cap** | `a12aa279694d87ef8c29fc6ac153dc8073c4e5f127d14956a6c97a12552cd9f1` | [View Tx](https://stellar.expert/explorer/testnet/tx/a12aa279694d87ef8c29fc6ac153dc8073c4e5f127d14956a6c97a12552cd9f1) |
+| **Setup — Configure Vault Quantum Canary** | `a7b22e5deafd85189325bfe80e579504913bf48684ff589e6501cc65e8ec28ff` | [View Tx](https://stellar.expert/explorer/testnet/tx/a7b22e5deafd85189325bfe80e579504913bf48684ff589e6501cc65e8ec28ff) |
+| **Proof 1 — Zero-Memo CAP-84 `W…` Deposit (`#1042`)** | `5c394119cf1dd228a17c49a0e043484d0150e7e77fc270c165e65aca3a8f594b` | [View Tx](https://stellar.expert/explorer/testnet/tx/5c394119cf1dd228a17c49a0e043484d0150e7e77fc270c165e65aca3a8f594b) |
+| **Proof 1b — Second CAP-84 `W…` Deposit (`#2088`)** | `00ac6ce2d090bb70f733e65f74655de46497e5c91c648ea9ad9796bffb915eb3` | [View Tx](https://stellar.expert/explorer/testnet/tx/00ac6ce2d090bb70f733e65f74655de46497e5c91c648ea9ad9796bffb915eb3) |
+| **Proof 2 — Allowed Delegated Payout** | `64d5fdacdf99d9a26272be39144309f7cc15b1c65f63168f16667354a21fd286` | [View Tx](https://stellar.expert/explorer/testnet/tx/64d5fdacdf99d9a26272be39144309f7cc15b1c65f63168f16667354a21fd286) |
 | **Proof 3 — On-Chain `__check_auth` Blocks** | `PerTxLimitExceeded (#11)`, `RecipientNotAllowed (#9)`, `SelfCallRequiresMaster (#14)` | Reproducible live via `pnpm verify:testnet` & 60s Proof Lab |
-| **Proof 4a — 3,309B FIPS 204 ML-DSA-65 Freeze** | `55cdc22adb0134acccc740881d1230e914e99b6be2c74365ca78fd20518ac2eb` | [View Tx](https://stellar.expert/explorer/testnet/tx/55cdc22adb0134acccc740881d1230e914e99b6be2c74365ca78fd20518ac2eb) |
-| **Proof 4b — 3,309B ML-DSA-65 Sweep (While Frozen)** | `70894639d15190eaeea3e898a2f42b42f98caa83198ba806f0875c6fca4cb396` | [View Tx](https://stellar.expert/explorer/testnet/tx/70894639d15190eaeea3e898a2f42b42f98caa83198ba806f0875c6fca4cb396) |
-| **Proof 4c — 3,309B ML-DSA-65 Unfreeze** | `632a0ce5eaa671de82e1ed5f20923d5deba18ec98a334bf76c7f44497f0a0f8b` | [View Tx](https://stellar.expert/explorer/testnet/tx/632a0ce5eaa671de82e1ed5f20923d5deba18ec98a334bf76c7f44497f0a0f8b) |
-| **Proof 5 — BN254 Groth16 Blind Policy Payout** | `3b29f9eca438a8350f7bc19944bd84ef6d0150c0bc408dc5bf6f737375801adb` | [View Tx](https://stellar.expert/explorer/testnet/tx/3b29f9eca438a8350f7bc19944bd84ef6d0150c0bc408dc5bf6f737375801adb) |
-| **Proof 6a — Deploy Dedicated Canary Drill Vault** | `64e176a114a32baef2593d48cc5ea2cca705544b90b95439bc2fa9eb3f385c0d` | [View Tx](https://stellar.expert/explorer/testnet/tx/64e176a114a32baef2593d48cc5ea2cca705544b90b95439bc2fa9eb3f385c0d) |
-| **Proof 6b — Trip Live Quantum Canary Breaker** | `75072c8b275f958f2c10d1db41a70b4d75014aa162b101b35406e27f1adffba9` | [View Tx](https://stellar.expert/explorer/testnet/tx/75072c8b275f958f2c10d1db41a70b4d75014aa162b101b35406e27f1adffba9) |
-| **Proof 6c — Post-Canary Lockout** | `QuantumEmergencyPqOnly (#16)` on both Ed25519 delegate & BN254 Groth16 proof | Reproducible live via `pnpm verify:testnet` & 60s Proof Lab |
-| **Proof 6d — ML-DSA-65 Q-Day Survival Sweep** | `46ff011c1877c5bc2ad81f860929891242724f58ea422704dee7222a9d35abb4` | [View Tx](https://stellar.expert/explorer/testnet/tx/46ff011c1877c5bc2ad81f860929891242724f58ea422704dee7222a9d35abb4) |
+| **Proof 4a — 3,309B FIPS 204 ML-DSA-65 Freeze** | `7c45590465e04a6ca883b99673673e19c34ce70ff0450d3c0a69662df8bac038` | [View Tx](https://stellar.expert/explorer/testnet/tx/7c45590465e04a6ca883b99673673e19c34ce70ff0450d3c0a69662df8bac038) |
+| **Proof 4b — 3,309B ML-DSA-65 Sweep (While Frozen)** | `200c867f44f99ee20ff49cd8e313d66b1036c7d9adad7a4773790f1c537eef25` | [View Tx](https://stellar.expert/explorer/testnet/tx/200c867f44f99ee20ff49cd8e313d66b1036c7d9adad7a4773790f1c537eef25) |
+| **Proof 4c — 3,309B ML-DSA-65 Unfreeze** | `3fb2fe599a48aa2ab5954de238238b46d219ffb6d76ad04d607a6091596698ac` | [View Tx](https://stellar.expert/explorer/testnet/tx/3fb2fe599a48aa2ab5954de238238b46d219ffb6d76ad04d607a6091596698ac) |
+| **Proof 5 — BN254 Groth16 Blind Policy Payout** | `c49e13e03f7250b495444387dbaebe40b8a07c09c056bc1e3fa00513c524ee5c` | [View Tx](https://stellar.expert/explorer/testnet/tx/c49e13e03f7250b495444387dbaebe40b8a07c09c056bc1e3fa00513c524ee5c) |
+| **Proof 6a — Trip Live Quantum Canary Breaker** | `329fd38797e21f5bbdb3f2dbca71f73d9a34766f7041841c6c93e52c86e8b07f` | [View Tx](https://stellar.expert/explorer/testnet/tx/329fd38797e21f5bbdb3f2dbca71f73d9a34766f7041841c6c93e52c86e8b07f) |
+| **Proof 6b — Post-Canary Lockout** | `QuantumEmergencyPqOnly (#16)` on both Ed25519 delegate & BN254 Groth16 proof | Reproducible live via `pnpm verify:testnet` & 60s Proof Lab |
+| **Proof 6c — ML-DSA-65 Q-Day Survival Sweep (3,309B)** | `9f2479a4e1fe4141f39aad00db876697977c2c7e77a2dc084e50552f9cdd3d81` | [View Tx](https://stellar.expert/explorer/testnet/tx/9f2479a4e1fe4141f39aad00db876697977c2c7e77a2dc084e50552f9cdd3d81) |
+| **Proof 7a — Rotate Root `ML-DSA-65 → ML-DSA-87` (CNSA 2.0)** | `48a50b42fee279b7e94817e6ec6cba34bf4310a5e0711dfc8a47d92f24bdfc1c` | [View Tx](https://stellar.expert/explorer/testnet/tx/48a50b42fee279b7e94817e6ec6cba34bf4310a5e0711dfc8a47d92f24bdfc1c) |
+| **Proof 7b — CNSA 2.0 ML-DSA-87 Sweep (4,627B Sig)** | `2c6ee61e3274d6952316538de7c63a96fdf42267b5e1a4b18b518e503bb8cd21` | [View Tx](https://stellar.expert/explorer/testnet/tx/2c6ee61e3274d6952316538de7c63a96fdf42267b5e1a4b18b518e503bb8cd21) |
 
 ---
 
@@ -131,16 +130,16 @@ Copied verbatim from [`packages/sdk/src/deployments.testnet.json`](packages/sdk/
 pnpm install && pnpm dev
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)**. You immediately inspect the live pre-seeded Testnet vault (`CAVAV3OAE…CCXXN`) with zero login. Click **Launch Sandbox** to deploy your own Friendbot-funded vault and run all 6 proofs right from the browser.
+Open **[http://localhost:3000](http://localhost:3000)**. You immediately inspect the live pre-seeded v3 Testnet vault (`CDRGYSQPD…HD63QV`) with zero login. Click **Launch Sandbox** to deploy your own Friendbot-funded vault and run all 6 proofs right from the browser.
 
 ### 2. Full Automated Verification Suite
 
 ```bash
-cargo test --workspace     # 24 Soroban Rust tests (23 bellvault + 1 bellvault-factory)
+cargo test --workspace     # 26 Soroban Rust tests (25 bellvault + 1 bellvault-factory)
 stellar contract build     # Builds bellvault.wasm + bellvault_factory.wasm
-pnpm test                  # 15 @bellvault/sdk Vitest tests across 4 files
+pnpm test                  # 16 @bellvault/sdk Vitest tests across 4 files
 pnpm build                 # Builds @bellvault/sdk + Next.js 15 production bundle
-pnpm verify:testnet        # Executes all 6 live Protocol 25/27/30 flows on Stellar Testnet
+pnpm verify:testnet        # Executes all 6+ live Protocol 25/27/30 flows incl. ZK daily cap & ML-DSA-87 rotation
 ```
 
 ### 3. Optional: Rebuild Circom 2 Circuit Artifacts
@@ -171,6 +170,7 @@ pnpm build:zk              # Compiles circuits/blind_policy.circom -> apps/web/p
 ├── docs/
 │   ├── brand/                     # Detent vector marks, dark variants, lockup SVG & PNGs
 │   ├── designs/                   # Original architecture & design spec
+│   ├── research/                  # Deep primary-source research report (Dec 2026)
 │   └── screenshots/               # Verified desktop & mobile UI screenshots
 └── scripts/
     ├── deploy-testnet.ts          # Builds, uploads, deploys factory v2 + demo vault, records proofs
@@ -181,7 +181,8 @@ pnpm build:zk              # Compiles circuits/blind_policy.circom -> apps/web/p
 
 ## Honest Scope & Limitations
 
-- **Internal Namespace Note:** Detent is built on the live **BellVault v2** Testnet deployment (`contracts/bellvault`, `contracts/factory`, `@bellvault/sdk`, domain separator `b"bellvault-p30-v1"`). Keeping those identifiers preserves full compatibility with the already-deployed, explorer-verified Protocol 30 Testnet contracts.
+- **Primary-Source Research & Risk Analysis:** See [`docs/research/2026-12-20-detent-stellar-deep-research.md`](docs/research/2026-12-20-detent-stellar-deep-research.md) for the full Protocol 25/27/30, NIST FIPS 204 / CNSA 2.0, competitive landscape, and Devil's Advocate analysis.
+- **Internal Namespace Note:** Detent is built on the live **BellVault v3** Testnet deployment (`contracts/bellvault`, `contracts/factory`, `@bellvault/sdk`, domain separator `b"bellvault-p30-v1"`). Keeping those identifiers preserves full compatibility with the deployed contracts.
 - **Unaudited Testnet Preview:** Smart-account contracts have not undergone an external third-party security audit. Do not hold mainnet funds prior to formal audit.
 - **Hackathon Groth16 Setup:** `circuits/build-circuit.mjs` uses deterministic hackathon beacon constants for the Powers of Tau step and `snarkjs.zKey.newZKey` for Phase 2. Production deployments must run an auditable multi-party trusted setup ceremony.
 - **Permissionless Quantum Canary Bounty Trade-Off:** `trip_quantum_canary` is intentionally permissionless so anyone holding the broken Ed25519 canary signature can lock the vault immediately. A mempool observer could front-run the call to capture the bounty, though the permanent `QuantumEmergencyPqOnly (#16)` lockdown holds unconditionally.
