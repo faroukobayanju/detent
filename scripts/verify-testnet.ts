@@ -1,68 +1,116 @@
 import crypto from "node:crypto";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  Account,
+  Address,
+  Contract,
+  Keypair,
+  Operation,
+  StrKey,
+  TransactionBuilder,
+  authorizeEntry,
+  nativeToScVal,
+  rpc as StellarRpc,
+} from "@stellar/stellar-sdk";
 import {
   BellVaultClient,
   BellVaultFactoryClient,
+  CANARY_DOMAIN_MSG,
   SorobanRpcAdapter,
+  TESTNET_PASSPHRASE,
   TESTNET_RPC_URL,
   TESTNET_XLM_SAC,
+  buildBlindPolicyTree,
+  decodeVaultError,
+  decodeVaultErrorCode,
+  encodeZkBlindPolicyScVal,
   fetchMuxedDeposits,
   fundWithFriendbot,
   generateMlDsa65Keypair,
+  serializeGroth16Vk,
   testnetDeployments,
+  type SnarkjsVk,
 } from "../packages/sdk/src/index.js";
 
+const ROOT = path.resolve(import.meta.dirname, "..");
+const ZK_DIR = path.join(ROOT, "apps/web/public/zk");
+const ZK_WASM = path.join(ZK_DIR, "blind_policy.wasm");
+const ZK_ZKEY = path.join(ZK_DIR, "blind_policy_final.zkey");
+const ZK_VK = path.join(ZK_DIR, "verification_key.json");
+
+function randomFieldSalt(): bigint {
+  return BigInt("0x" + crypto.randomBytes(16).toString("hex"));
+}
+
 /**
- * Repeatable, permissionless live Stellar Protocol 30 Testnet verifier for judges.
- * Spins up an ephemeral quantum-safe BellVault via the deployed BellVaultFactory and proves:
+ * Repeatable, permissionless live Stellar Protocol 30/27/25 Testnet verifier for judges.
+ * Runs all 6 on-chain flows on a fresh ephemeral BellVault deployed via `factoryId`:
  *  1. CAP-84 zero-memo W... deposit + stateless RPC getEvents `to_muxed_id` reconciliation
  *  2. Allowed Tier-1 delegated payout via `__check_auth`
  *  3. On-chain `__check_auth` rejections (PerTxLimitExceeded, RecipientNotAllowed, SelfCallRequiresMaster)
- *  4. CAP-87 3,309B FIPS 204 ML-DSA-65 post-quantum emergency freeze, blocked ops spend, and master sweep
+ *  4. Protocol 25 BN254 Groth16 ZK Blind Policy payout + tampered proof rejection (InvalidZkProof #17)
+ *  5. Live Quantum Canary Q-Day trip + double-trip (#18) + Ed25519 & ZK blocked (#16)
+ *  6. CAP-87 3,309B FIPS 204 ML-DSA-65 post-quantum survival sweep while in Q-Day PQ-ONLY mode
  */
 async function main() {
   if (!testnetDeployments.factoryId) {
     throw new Error("No factoryId found in deployments.testnet.json — run `pnpm deploy:testnet` first.");
   }
 
-  console.log("=== BellVault Live Protocol 30 Testnet Verifier ===");
+  console.log("=== BellVault v2 Live Protocol 30/27/25 Testnet Verifier ===");
   console.log("Factory   :", testnetDeployments.factoryId);
   console.log("Demo Vault:", testnetDeployments.demoVaultId);
 
-  // First confirm the pre-seeded demo vault is live & readable
+  // Confirm the pre-seeded demo vault is live, v2, healthy, and UN-tripped
   const demoClient = new BellVaultClient(testnetDeployments.demoVaultId, TESTNET_RPC_URL);
-  const [ver, pockets, delegates, bal] = await Promise.all([
+  const [ver, pockets, delegates, bal, blindPolicy, canary, qEmergency] = await Promise.all([
     demoClient.version(),
     demoClient.listPockets(),
     demoClient.listDelegates(),
     demoClient.getTokenBalance(TESTNET_XLM_SAC),
+    demoClient.getBlindPolicy(),
+    demoClient.getQuantumCanary(),
+    demoClient.isQuantumEmergency(),
   ]);
   console.log(
-    `Demo Vault live check: v${ver}, pockets=${pockets.length}, delegates=${delegates.length}, balance=${Number(bal) / 1e7} XLM\n`,
+    `Demo Vault live check: v${ver}, pockets=${pockets.length}, delegates=${delegates.length}, ` +
+      `blindPolicy.enabled=${blindPolicy?.enabled}, canary.tripped=${canary?.tripped}, ` +
+      `isQuantumEmergency=${qEmergency}, balance=${Number(bal) / 1e7} XLM\n`,
   );
+  if (ver !== 2) throw new Error(`Expected demo vault v2, got v${ver}`);
+  if (pockets.length !== 3) throw new Error(`Expected 3 pockets, got ${pockets.length}`);
+  if (delegates.length !== 1) throw new Error(`Expected 1 delegate, got ${delegates.length}`);
+  if (!blindPolicy?.enabled) throw new Error("Expected demo vault blindPolicy.enabled === true");
+  if (!canary || canary.tripped) throw new Error("Expected demo vault canary configured and UN-tripped");
+  if (qEmergency) throw new Error("Expected demo vault isQuantumEmergency === false");
 
   // Spin up fresh ephemeral Testnet accounts & vault via Factory
   const payer = Keypair.random();
   const opsBot = Keypair.random();
   const vendor = Keypair.random();
   const attacker = Keypair.random();
+  const claimant = Keypair.random();
+  const vaultCanary = Keypair.random();
+  const vaultCanaryPk = new Uint8Array(StrKey.decodeEd25519PublicKey(vaultCanary.publicKey()));
   const pqMaster = generateMlDsa65Keypair();
 
-  console.log("1. Funding ephemeral verifier accounts via Friendbot...");
+  console.log("Funding ephemeral verifier accounts via Friendbot...");
   await Promise.all([
     fundWithFriendbot(payer.publicKey()),
     fundWithFriendbot(opsBot.publicKey()),
     fundWithFriendbot(vendor.publicKey()),
     fundWithFriendbot(attacker.publicKey()),
+    fundWithFriendbot(claimant.publicKey()),
   ]);
 
-  console.log("2. Deploying fresh ML-DSA-65 BellVault via BellVaultFactory...");
+  console.log("Deploying fresh ephemeral BellVault v2 via BellVaultFactory...");
   const factory = new BellVaultFactoryClient(testnetDeployments.factoryId, TESTNET_RPC_URL);
   const deployRes = await factory.deployVault(payer, crypto.randomBytes(32), pqMaster.publicKey);
   const vault = new BellVaultClient(deployRes.vaultId, TESTNET_RPC_URL);
   console.log(`   Vault ${deployRes.vaultId} deployed in tx ${deployRes.hash}`);
 
-  console.log("3. Configuring capped Ops Bot (25 XLM/tx, 60 XLM/24h, allowlisted vendor) via ML-DSA-65...");
+  console.log("Configuring delegate, Poseidon Blind Policy, and Quantum Canary via ML-DSA-65...");
   const delRes = await vault.setDelegate(payer, pqMaster.secretKey, {
     signer: opsBot.publicKey(),
     publicKey32: new Uint8Array(StrKey.decodeEd25519PublicKey(opsBot.publicKey())),
@@ -72,23 +120,38 @@ async function main() {
     dailyLimit: 60_0000000n,
     allowedRecipients: [vendor.publicKey()],
   });
-  console.log(`   Delegate set in tx ${delRes.hash}`);
 
-  console.log("4. [CAP-84] Sending 100 XLM to W... Virtual IBAN #7777 and reconciling via RPC getEvents...");
-  const dep = await vault.depositToVirtualIban(payer, TESTNET_XLM_SAC, 7777n, 100_0000000n);
-  const rpc = new SorobanRpcAdapter(TESTNET_RPC_URL);
-  const events = await fetchMuxedDeposits(rpc, deployRes.vaultId, [TESTNET_XLM_SAC], {
-    startLedger: Math.max(1, dep.ledger - 5),
+  const vkJson = JSON.parse(fs.readFileSync(ZK_VK, "utf8")) as SnarkjsVk;
+  const serializedVk = serializeGroth16Vk(vkJson);
+  const blindTree = await buildBlindPolicyTree([
+    {
+      recipient: vendor.publicKey(),
+      token: TESTNET_XLM_SAC,
+      secretPerTxCap: 30_0000000n,
+      secretSalt: randomFieldSalt(),
+    },
+    {
+      recipient: payer.publicKey(),
+      token: TESTNET_XLM_SAC,
+      secretPerTxCap: 20_0000000n,
+      secretSalt: randomFieldSalt(),
+    },
+  ]);
+  const blindRes = await vault.setBlindPolicy(payer, pqMaster.secretKey, {
+    policyRoot: blindTree.policyRootBytes32,
+    vk: serializedVk,
+    enabled: true,
   });
-  const hit = events.find((e) => e.muxedId === 7777n && e.txHash === dep.hash);
-  if (!hit) throw new Error("Failed to reconcile W... deposit via RPC getEvents");
-  console.log(`   PASS: W...=${dep.virtualIban} reconciled (tx=${dep.hash}, closedAt=${hit.ledgerClosedAt})`);
 
-  console.log("5. [Policy PASS] Executing 10 XLM delegated payout to allowlisted vendor...");
-  const payOk = await vault.executeDelegatedPayout(payer, opsBot, TESTNET_XLM_SAC, vendor.publicKey(), 10_0000000n);
-  console.log(`   PASS: Delegated payout succeeded (tx=${payOk.hash})`);
+  const canaryCfgRes = await vault.configureQuantumCanary(payer, pqMaster.secretKey, {
+    canaryPk: vaultCanaryPk,
+    bountyToken: TESTNET_XLM_SAC,
+    bountyAmount: 5_0000000n,
+  });
+  console.log(`   delegate=${delRes.hash}`);
+  console.log(`   blindPolicy=${blindRes.hash}`);
+  console.log(`   canary=${canaryCfgRes.hash}\n`);
 
-  console.log("6. [Policy BLOCK] Testing over-limit, rogue recipient, and admin escalation rejections...");
   const expectFail = async (label: string, expectedToken: string, fn: () => Promise<unknown>) => {
     try {
       await fn();
@@ -100,6 +163,24 @@ async function main() {
     }
   };
 
+  // Flow 1: CAP-84 W... deposit + RPC getEvents reconciliation
+  console.log("Flow 1 [CAP-84]: Sending 100 XLM to W... Virtual IBAN #7777 and reconciling via RPC getEvents...");
+  const dep = await vault.depositToVirtualIban(payer, TESTNET_XLM_SAC, 7777n, 100_0000000n);
+  const rpc = new SorobanRpcAdapter(TESTNET_RPC_URL);
+  const events = await fetchMuxedDeposits(rpc, deployRes.vaultId, [TESTNET_XLM_SAC], {
+    startLedger: Math.max(1, dep.ledger - 5),
+  });
+  const hit = events.find((e) => e.muxedId === 7777n && e.txHash === dep.hash);
+  if (!hit) throw new Error("Failed to reconcile W... deposit via RPC getEvents");
+  console.log(`   PASS: W...=${dep.virtualIban} reconciled (tx=${dep.hash}, closedAt=${hit.ledgerClosedAt})`);
+
+  // Flow 2: Allowed Tier-1 delegated payout
+  console.log("Flow 2 [Policy PASS]: Executing 10 XLM delegated payout to allowlisted vendor...");
+  const payOk = await vault.executeDelegatedPayout(payer, opsBot, TESTNET_XLM_SAC, vendor.publicKey(), 10_0000000n);
+  console.log(`   PASS: Delegated payout succeeded (tx=${payOk.hash})`);
+
+  // Flow 3: __check_auth rejections
+  console.log("Flow 3 [Policy BLOCK]: Testing over-limit, rogue recipient, and admin escalation rejections...");
   await expectFail("over-limit 30 XLM", "PerTxLimitExceeded", () =>
     vault.executeDelegatedPayout(payer, opsBot, TESTNET_XLM_SAC, vendor.publicKey(), 30_0000000n),
   );
@@ -110,18 +191,164 @@ async function main() {
     vault.attemptDelegateAdminEscalation(payer, opsBot),
   );
 
-  console.log("7. [CAP-87 ML-DSA-65] Freezing vault with 3,309B FIPS 204 signature, confirming ops blocked, sweeping...");
-  const freeze = await vault.setFrozen(payer, pqMaster.secretKey, true);
-  console.log(`   PASS: Frozen via ML-DSA-65 (${freeze.mlDsaSignature?.length}B sig, tx=${freeze.hash})`);
+  // Flow 4: BN254 Groth16 ZK Blind Policy payout + tampered proof rejection
+  console.log("Flow 4 [Protocol 25 BN254 ZK]: Executing 15 XLM blind-policy payout & checking tampered proof rejection...");
+  const zkOk = await vault.executeZkBlindPayout(payer, {
+    tokenContractId: TESTNET_XLM_SAC,
+    recipient: vendor.publicKey(),
+    amount: 15_0000000n,
+    tree: blindTree,
+    ruleIndex: 0,
+    wasmUrl: ZK_WASM,
+    zkeyUrl: ZK_ZKEY,
+  });
+  console.log(`   PASS: ZK Blind Policy payout succeeded (tx=${zkOk.hash}, proveTime=${zkOk.proveTimeMs}ms)`);
 
-  await expectFail("ops payout while frozen", "VaultFrozen", () =>
+  await expectFail("tampered Groth16 proof", "InvalidZkProof", async () => {
+    const server = new StellarRpc.Server(TESTNET_RPC_URL);
+    const token = new Contract(TESTNET_XLM_SAC);
+    const op = token.call(
+      "transfer",
+      Address.fromString(deployRes.vaultId).toScVal(),
+      Address.fromString(vendor.publicKey()).toScVal(),
+      nativeToScVal(15_0000000n, { type: "i128" }),
+    );
+    const acct = await server.getAccount(payer.publicKey());
+    const baseTx = new TransactionBuilder(acct, { fee: "500000", networkPassphrase: TESTNET_PASSPHRASE })
+      .addOperation(op)
+      .setTimeout(60)
+      .build();
+    const firstSim = await server.simulateTransaction(baseTx);
+    if (!StellarRpc.Api.isSimulationSuccess(firstSim)) {
+      throw new Error("Unexpected base simulation failure for tampered proof test");
+    }
+    const latest = await server.getLatestLedger();
+    const validUntil = latest.sequence + 100;
+    const tamperedProof = {
+      pi_a: zkOk.zkProof.pi_c, // Valid G1 point, wrong pairing!
+      pi_b: zkOk.zkProof.pi_b,
+      pi_c: zkOk.zkProof.pi_a,
+    };
+    const signedAuth = [];
+    for (const entry of firstSim.result?.auth ?? []) {
+      if (entry.credentials.type === "sorobanCredentialsSourceAccount") {
+        signedAuth.push(entry);
+      } else {
+        const signed = await authorizeEntry(
+          entry,
+          async () => ({ signatureScVal: encodeZkBlindPolicyScVal(tamperedProof) }),
+          validUntil,
+          TESTNET_PASSPHRASE,
+        );
+        signedAuth.push(signed);
+      }
+    }
+    const opBody = op.body;
+    if (opBody.type !== "invokeHostFunction") throw new Error("Expected invokeHostFunction");
+    const tamperedOp = Operation.invokeHostFunction({
+      func: opBody.invokeHostFunctionOp.hostFunction,
+      auth: signedAuth,
+    });
+    const acct2 = new Account(payer.publicKey(), acct.sequenceNumber());
+    const tamperedTx = new TransactionBuilder(acct2, { fee: "500000", networkPassphrase: TESTNET_PASSPHRASE })
+      .addOperation(tamperedOp)
+      .setTimeout(60)
+      .build();
+    const tamperedSim = await server.simulateTransaction(tamperedTx);
+    if (StellarRpc.Api.isSimulationSuccess(tamperedSim)) {
+      throw new Error("Tampered proof simulation unexpectedly succeeded!");
+    }
+    const errText = StellarRpc.Api.isSimulationError(tamperedSim) ? tamperedSim.error : "Simulation failed";
+    const decoded = decodeVaultError(errText);
+    if (decoded) {
+      throw new Error(`${decoded.name} (#${decoded.code}): ${decoded.message}`);
+    }
+    // Check diagnostic events (Soroban wraps __check_auth contract errors as outer Error(Auth, InvalidAction))
+    const extractErrCode = (val: unknown): number | null => {
+      if (!val || typeof val !== "object") return null;
+      const obj = val as Record<string, unknown>;
+      if (obj.type === "scvError" && obj.error && typeof obj.error === "object") {
+        const errObj = obj.error as Record<string, unknown>;
+        if (errObj.type === "sceContract" && typeof errObj.contractCode === "number") {
+          return errObj.contractCode;
+        }
+      }
+      if (obj.type === "scvVec" && Array.isArray(obj.vec)) {
+        for (const item of obj.vec) {
+          const hit = extractErrCode(item);
+          if (hit !== null) return hit;
+        }
+      }
+      if (obj.type === "scvMap" && Array.isArray(obj.map)) {
+        for (const entry of obj.map as Array<Record<string, unknown>>) {
+          const hit = extractErrCode(entry.val);
+          if (hit !== null) return hit;
+        }
+      }
+      return null;
+    };
+    const events =
+      (
+        tamperedSim as unknown as {
+          events?: Array<{ event?: { body?: { v0?: { data?: unknown; topics?: unknown[] } } } }>;
+        }
+      ).events ?? [];
+    for (const diag of events) {
+      const body = diag?.event?.body?.v0;
+      const hitData = extractErrCode(body?.data);
+      if (hitData !== null) {
+        const d = decodeVaultErrorCode(hitData);
+        throw new Error(`${d.name} (#${d.code}): ${d.message}`);
+      }
+      for (const t of body?.topics ?? []) {
+        const hitTopic = extractErrCode(t);
+        if (hitTopic !== null) {
+          const d = decodeVaultErrorCode(hitTopic);
+          throw new Error(`${d.name} (#${d.code}): ${d.message}`);
+        }
+      }
+    }
+    throw new Error(`${errText} (events=${events.length})`);
+  });
+
+  // Flow 5: Live Quantum Canary Q-Day Trip + double-trip + Ed25519 & ZK permanently blocked
+  console.log("Flow 5 [Quantum Canary]: Tripping Q-Day circuit breaker & verifying bounty + classical lockouts...");
+  const claimantBefore = await vault.getTokenBalance(TESTNET_XLM_SAC);
+  const canarySig = new Uint8Array(vaultCanary.sign(CANARY_DOMAIN_MSG));
+  const tripRes = await vault.tripQuantumCanary(payer, claimant.publicKey(), canarySig);
+  const claimantAfter = await vault.getTokenBalance(TESTNET_XLM_SAC);
+  const emergency = await vault.isQuantumEmergency();
+  if (!emergency) throw new Error("Expected vault.isQuantumEmergency() === true");
+  if (claimantBefore - claimantAfter !== 5_0000000n) {
+    throw new Error(`Expected 5 XLM bounty deducted, got ${claimantBefore - claimantAfter}`);
+  }
+  console.log(`   PASS: Quantum Canary tripped (tx=${tripRes.hash}, bountyPaid=5 XLM, emergency=${emergency})`);
+
+  await expectFail("double-trip canary", "CanaryAlreadyTripped", () =>
+    vault.tripQuantumCanary(payer, claimant.publicKey(), canarySig),
+  );
+  await expectFail("Ed25519 delegate in Q-Day mode", "QuantumEmergencyPqOnly", () =>
     vault.executeDelegatedPayout(payer, opsBot, TESTNET_XLM_SAC, vendor.publicKey(), 5_0000000n),
   );
+  await expectFail("BN254 ZK blind policy in Q-Day mode", "QuantumEmergencyPqOnly", () =>
+    vault.executeZkBlindPayout(payer, {
+      tokenContractId: TESTNET_XLM_SAC,
+      recipient: vendor.publicKey(),
+      amount: 5_0000000n,
+      tree: blindTree,
+      ruleIndex: 0,
+      wasmUrl: ZK_WASM,
+      zkeyUrl: ZK_ZKEY,
+    }),
+  );
 
+  // Flow 6: CAP-87 3,309B FIPS 204 ML-DSA-65 Post-Quantum Survival Sweep
+  console.log("Flow 6 [CAP-87 ML-DSA-65]: Executing 20 XLM post-quantum survival sweep in Q-Day PQ-ONLY mode...");
   const sweep = await vault.executeMasterSweep(payer, pqMaster.secretKey, TESTNET_XLM_SAC, payer.publicKey(), 20_0000000n);
-  console.log(`   PASS: Master swept 20 XLM while frozen (${sweep.mlDsaSignature?.length}B sig, tx=${sweep.hash})`);
+  console.log(`   PASS: Survival sweep succeeded (${sweep.mlDsaSignature?.length}B sig, tx=${sweep.hash})`);
 
-  console.log("\n✅ ALL PROTOCOL 30 / 27 LIVE TESTNET CHECKS PASSED!");
+  console.log("\n✅ ALL 6 PROTOCOL 30 / 27 / 25 LIVE TESTNET CHECKS PASSED!");
+  process.exit(0);
 }
 
 main().catch((err) => {

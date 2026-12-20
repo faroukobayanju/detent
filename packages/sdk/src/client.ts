@@ -133,6 +133,55 @@ function formatSimulationError(sim: StellarRpc.Api.SimulateTransactionResponse):
   return errMsg;
 }
 
+function decodeFactoryErrorCode(code: number): { code: number; name: string; message: string } {
+  if (code === 1) {
+    return {
+      code: 1,
+      name: "InvalidPqKeyLength",
+      message: "ML-DSA-65 public key must be exactly 1,952 bytes.",
+    };
+  }
+  if (code === 2) {
+    return {
+      code: 2,
+      name: "CanaryAlreadyTripped",
+      message: "Global Quantum Canary has already been tripped.",
+    };
+  }
+  return { code, name: `FactoryError#${code}`, message: `BellVaultFactory contract error #${code}` };
+}
+
+function formatFactorySimulationError(sim: StellarRpc.Api.SimulateTransactionResponse): string {
+  const errMsg = StellarRpc.Api.isSimulationError(sim) ? sim.error : "Factory simulation failed";
+  const match = errMsg.match(/Error\(Contract,\s*#(\d+)\)/);
+  if (match) {
+    const d = decodeFactoryErrorCode(Number(match[1]));
+    return `${d.name} (#${d.code}): ${d.message}`;
+  }
+  const events = (sim as unknown as { events?: xdr.DiagnosticEvent[] }).events ?? [];
+  for (const diag of events) {
+    try {
+      const body = (diag as unknown as { event?: { body?: { v0?: { data?: unknown; topics?: unknown[] } } } })
+        .event?.body?.v0;
+      const hitData = extractContractErrorFromScVal(body?.data);
+      if (hitData !== null) {
+        const d = decodeFactoryErrorCode(hitData);
+        return `${d.name} (#${d.code}): ${d.message}`;
+      }
+      for (const t of body?.topics ?? []) {
+        const hitTopic = extractContractErrorFromScVal(t);
+        if (hitTopic !== null) {
+          const d = decodeFactoryErrorCode(hitTopic);
+          return `${d.name} (#${d.code}): ${d.message}`;
+        }
+      }
+    } catch {
+      // ignore non-standard event structures
+    }
+  }
+  return errMsg;
+}
+
 const READONLY_DUMMY_PUBLIC = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 async function fundWithFriendbot(publicKey: string): Promise<void> {
@@ -828,7 +877,7 @@ export class BellVaultFactoryClient {
 
     const sim = await this.server.simulateTransaction(tx);
     if (!StellarRpc.Api.isSimulationSuccess(sim)) {
-      throw new Error(formatSimulationError(sim));
+      throw new Error(formatFactorySimulationError(sim));
     }
     const assembled = StellarRpc.assembleTransaction(tx, sim).build();
     return signAndSendTx(this.server, assembled, payer, this.networkPassphrase);
