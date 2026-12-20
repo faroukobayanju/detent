@@ -43,7 +43,7 @@ export interface FetchMuxedDepositsOptions {
   limit?: number;
 }
 
-const DEFAULT_LOOKBACK_LEDGERS = 15_000;
+const DEFAULT_LOOKBACK_LEDGERS = 9_000;
 
 /**
  * Live Stellar Soroban RPC adapter implementing `EventRpcAdapter`.

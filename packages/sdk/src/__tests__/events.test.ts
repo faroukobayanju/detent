@@ -87,4 +87,19 @@ describe("Stateless RPC getEvents CAP-84 deposit reconciler", () => {
     expect(totals.get("1042")).toBe(250_0000000n);
     expect(totals.get("untagged")).toBe(50_0000000n);
   });
+
+  it("defaults maxLookbackLedgers to 9_000 so Soroban RPC does not silently drop events", async () => {
+    let capturedStartLedger = 0;
+    const fakeRpc: EventRpcAdapter = {
+      async getLatestLedger() {
+        return { sequence: 6_356_000 };
+      },
+      async getEvents(req) {
+        capturedStartLedger = req.startLedger;
+        return { events: [] };
+      },
+    };
+    await fetchMuxedDeposits(fakeRpc, VAULT_C, [TOKEN_C]);
+    expect(capturedStartLedger).toBe(6_347_000);
+  });
 });

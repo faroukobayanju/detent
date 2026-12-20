@@ -6,6 +6,7 @@ import {
   Keypair,
   Networks,
   Operation,
+  StrKey,
   Transaction,
   TransactionBuilder,
   nativeToScVal,
@@ -101,7 +102,28 @@ function extractContractErrorFromScVal(val: unknown): number | null {
   return null;
 }
 
-function formatSimulationError(sim: StellarRpc.Api.SimulateTransactionResponse): string {
+function extractEventContractId(diag: unknown): string | null {
+  try {
+    const raw = (diag as { event?: { contractId?: unknown } })?.event?.contractId;
+    if (!raw) return null;
+    if (typeof raw === "string") return raw;
+    if (raw instanceof Uint8Array && raw.length === 32) {
+      return StrKey.encodeContract(raw);
+    }
+    if (typeof (raw as { hash?: () => Uint8Array }).hash === "function") {
+      const h = (raw as { hash: () => Uint8Array }).hash();
+      if (h.length === 32) return StrKey.encodeContract(h);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function formatSimulationError(
+  sim: StellarRpc.Api.SimulateTransactionResponse,
+  vaultContractId?: string,
+): string {
   const errMsg = StellarRpc.Api.isSimulationError(sim) ? sim.error : "Simulation failed";
   const fromMsg = decodeVaultError(errMsg);
   if (fromMsg) {
@@ -109,28 +131,38 @@ function formatSimulationError(sim: StellarRpc.Api.SimulateTransactionResponse):
   }
   // Soroban wraps custom account __check_auth contract errors as outer Error(Auth, InvalidAction)
   // while emitting the exact VaultError code inside simulation diagnostic events.
+  // Only decode as a VaultError when emitted by the vault itself (or when contractId is absent);
+  // SAC/token contracts reuse numeric error codes (e.g. SAC #10 = insufficient balance).
   const events = (sim as unknown as { events?: xdr.DiagnosticEvent[] }).events ?? [];
+  let fallbackNonVaultError: string | null = null;
   for (const diag of events) {
     try {
+      const eventContractId = extractEventContractId(diag);
       const body = (diag as unknown as { event?: { body?: { v0?: { data?: unknown; topics?: unknown[] } } } })
         .event?.body?.v0;
-      const hitData = extractContractErrorFromScVal(body?.data);
-      if (hitData !== null) {
-        const d = decodeVaultErrorCode(hitData);
-        return `${d.name} (#${d.code}): ${d.message}`;
-      }
-      for (const t of body?.topics ?? []) {
-        const hitTopic = extractContractErrorFromScVal(t);
-        if (hitTopic !== null) {
-          const d = decodeVaultErrorCode(hitTopic);
+      const hitCode =
+        extractContractErrorFromScVal(body?.data) ??
+        (body?.topics ?? []).reduce<number | null>(
+          (acc, t) => acc ?? extractContractErrorFromScVal(t),
+          null,
+        );
+      if (hitCode !== null) {
+        if (!vaultContractId || !eventContractId || eventContractId === vaultContractId) {
+          const d = decodeVaultErrorCode(hitCode);
           return `${d.name} (#${d.code}): ${d.message}`;
+        }
+        if (!fallbackNonVaultError) {
+          fallbackNonVaultError =
+            hitCode === 10
+              ? `Token/SAC Contract Error (#10): Insufficient vault token balance (${errMsg}).`
+              : `External Contract Error (#${hitCode}): ${errMsg}`;
         }
       }
     } catch {
       // ignore non-standard event structures
     }
   }
-  return errMsg;
+  return fallbackNonVaultError ?? errMsg;
 }
 
 function decodeFactoryErrorCode(code: number): { code: number; name: string; message: string } {
@@ -461,7 +493,7 @@ export class BellVaultClient {
 
     const firstSim = await this.server.simulateTransaction(baseTx);
     if (!StellarRpc.Api.isSimulationSuccess(firstSim)) {
-      throw new Error(formatSimulationError(firstSim));
+      throw new Error(formatSimulationError(firstSim, this.vaultId));
     }
 
     const latest = await this.server.getLatestLedger();
@@ -534,7 +566,7 @@ export class BellVaultClient {
 
     const finalSim = await this.server.simulateTransaction(txWithAuth);
     if (!StellarRpc.Api.isSimulationSuccess(finalSim)) {
-      throw new Error(formatSimulationError(finalSim));
+      throw new Error(formatSimulationError(finalSim, this.vaultId));
     }
 
     const assembled = StellarRpc.assembleTransaction(txWithAuth, finalSim).build();
@@ -786,7 +818,7 @@ export class BellVaultClient {
 
     const sim = await this.server.simulateTransaction(tx);
     if (!StellarRpc.Api.isSimulationSuccess(sim)) {
-      throw new Error(formatSimulationError(sim));
+      throw new Error(formatSimulationError(sim, this.vaultId));
     }
     const assembled = StellarRpc.assembleTransaction(tx, sim).build();
     return signAndSendTx(this.server, assembled, payer, this.networkPassphrase);
