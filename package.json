@@ -15,12 +15,17 @@
     "build:web": "pnpm --filter @bellvault/web build",
     "build": "pnpm build:sdk && pnpm build:web",
     "test": "pnpm test:sdk",
+    "build:zk": "node circuits/build-circuit.mjs",
     "deploy:testnet": "tsx scripts/deploy-testnet.ts",
     "verify:testnet": "tsx scripts/verify-testnet.ts"
   },
   "devDependencies": {
     "@bellvault/sdk": "workspace:*",
     "@stellar/stellar-sdk": "17.4.0",
+    "circom2": "^0.2.23",
+    "circomlib": "^2.0.5",
+    "circomlibjs": "^0.2.0",
+    "snarkjs": "^0.8.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }
