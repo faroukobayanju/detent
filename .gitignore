@@ -11,3 +11,7 @@ test_snapshots/
 .DS_Store
 *.log
 circuits/build/
+.vercel
+video/detent-demo/.hyperframes/
+video/detent-demo/node_modules/
+docs/demo/*.mp4

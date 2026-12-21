@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  Built for <strong>Stellar Hacks: Full Orbit (2026 Year in Review)</strong> · Protocol 30 (&quot;Bell&quot;) · <code>soroban-sdk 30.0.0</code> · <code>stellar-cli 30.0.1</code> · <code>@stellar/stellar-sdk 17.4.0</code>
+  <strong>Live Console:</strong> <a href="https://detent-stellar.vercel.app">detent-stellar.vercel.app</a> &nbsp;·&nbsp; Built for <strong>Stellar Hacks: Full Orbit (2026 Year in Review)</strong> · Protocol 30 (&quot;Bell&quot;) · <code>soroban-sdk 30.0.0</code> · <code>stellar-cli 30.0.1</code> · <code>@stellar/stellar-sdk 17.4.0</code>
 </p>
 
 ---
@@ -26,7 +26,7 @@ In 2026, monthly payment volume on Stellar grew 10× to **$18.5B/month** and tok
 2. **Public Policy & Vendor Leakage:** Smart-account treasuries store allowlists and per-transaction caps in plaintext contract storage. Competitors, scrapers, and attackers can read every supplier relationship and spending threshold straight from Stellar Expert.
 3. **Catastrophic Q-Day Migration:** Moving corporate custody off Ed25519 when quantum threats arrive normally requires rotating every customer deposit address and redeploying accounts under panic conditions.
 
-**Detent** (built on the **BellVault v2** Soroban core) solves all three inside one `__check_auth` smart account — with **zero backend database** and **zero required secrets**.
+**Detent** (built on the **BellVault v3** Soroban core) solves all three inside one `__check_auth` smart account — with **zero backend database** and **zero required secrets**.
 
 ---
 
@@ -43,7 +43,7 @@ Detent fuses four protocol upgrades that landed on Stellar during 2026 into a si
 
 ### The Quantum Canary Circuit Breaker (Fail-Safe Detent)
 
-A **detent** is a mechanical catch that snaps a mechanism into a fail-safe locked position. Both individual vaults (`b"BELLVAULT-QDAY-CANARY-V1"`) and `BellVaultFactory v2` (`b"BELLVAULT-GLOBAL-QDAY-CANARY-V1"`) expose a permissionless **Quantum Canary** armed with a live XLM bounty:
+A **detent** is a mechanical catch that snaps a mechanism into a fail-safe locked position. Both individual vaults (`b"BELLVAULT-QDAY-CANARY-V1"`) and `BellVaultFactory v3` (`b"BELLVAULT-GLOBAL-QDAY-CANARY-V1"`) expose a permissionless **Quantum Canary** armed with a live XLM bounty:
 
 - Anyone who presents a valid Ed25519 signature from the canary key permanently flips `is_quantum_emergency = true`.
 - The vault immediately and irreversibly rejects **both** `DelegateEd25519`, `DelegateCap71`, **and** `ZkBlindPolicy` (since BN254 pairings are not post-quantum safe) with `QuantumEmergencyPqOnly (#16)`.
@@ -130,7 +130,7 @@ Copied verbatim from [`packages/sdk/src/deployments.testnet.json`](packages/sdk/
 pnpm install && pnpm dev
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)**. You immediately inspect the live pre-seeded v3 Testnet vault (`CDRGYSQPD…HD63QV`) with zero login. Click **Launch Sandbox** to deploy your own Friendbot-funded vault and run all 6 proofs right from the browser.
+Open **[https://detent-stellar.vercel.app](https://detent-stellar.vercel.app)** (or run locally at **[http://localhost:3000](http://localhost:3000)**). You immediately inspect the live pre-seeded v3 Testnet vault (`CDRGYSQPD…HD63QV`) with zero login. Click **Launch Sandbox** to deploy your own Friendbot-funded vault and run all 6 proofs right from the browser.
 
 ### 2. Full Automated Verification Suite
 
@@ -158,10 +158,10 @@ pnpm build:zk              # Compiles circuits/blind_policy.circom -> apps/web/p
 │   ├── build-circuit.mjs          # Compiles circuit, exports .wasm/.zkey/vk & zk_test_vector.json
 │   └── zk_test_vector.json        # Cross-platform Rust <-> TypeScript BN254 Groth16 test vector
 ├── contracts/
-│   ├── bellvault/                 # Soroban Protocol 30 smart account (23 tests: auth, zk, canary, policy)
-│   └── factory/                   # Front-run-resistant BellVaultFactory v2 + global canary (1 test)
+│   ├── bellvault/                 # Soroban Protocol 30 smart account (25 tests: auth, zk, canary, policy)
+│   └── factory/                   # Front-run-resistant BellVaultFactory v3 + global canary (1 test)
 ├── packages/
-│   └── sdk/                       # @bellvault/sdk (CAP-84 W… codec, ML-DSA-65, BN254 Groth16, RPC reconciler; 15 Vitest tests)
+│   └── sdk/                       # @bellvault/sdk (CAP-84 W… codec, ML-DSA-65/87, BN254 Groth16, RPC reconciler; 16 Vitest tests)
 ├── apps/
 │   └── web/
 │       ├── public/                # Detent SVG logo mark, favicon, and browser-served /zk/* artifacts
@@ -169,11 +169,13 @@ pnpm build:zk              # Compiles circuits/blind_policy.circom -> apps/web/p
 ├── diagrams/                      # detent-architecture.{mmd,excalidraw,svg,png}
 ├── docs/
 │   ├── brand/                     # Detent vector marks, dark variants, lockup SVG & PNGs
+│   ├── demo/                      # Rendered 1080p demo video (detent-demo.mp4)
 │   ├── designs/                   # Original architecture & design spec
 │   ├── research/                  # Deep primary-source research report (Dec 2026)
-│   └── screenshots/               # Verified desktop & mobile UI screenshots
+│   ├── screenshots/               # Verified desktop & mobile UI screenshots
+│   └── submission/                # DoraHacks BUIDL copy-paste submission kit
 └── scripts/
-    ├── deploy-testnet.ts          # Builds, uploads, deploys factory v2 + demo vault, records proofs
+    ├── deploy-testnet.ts          # Builds, uploads, deploys factory v3 + demo vault, records proofs
     └── verify-testnet.ts          # Permissionless end-to-end live Protocol 25/27/30 Testnet verifier
 ```
 

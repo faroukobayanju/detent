@@ -1,0 +1,243 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      background: #040804;
+      color: #e3e5e1;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+      overflow: hidden;
+    }
+    .grid-bg {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(227, 229, 225, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(227, 229, 225, 0.045) 1px, transparent 1px);
+      background-size: 96px 96px;
+      mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 35%, transparent 100%);
+    }
+    .glow {
+      position: absolute;
+      width: 1100px;
+      height: 640px;
+      left: 410px;
+      top: 120px;
+      background: radial-gradient(circle, rgba(127, 238, 100, 0.14) 0%, rgba(127, 238, 100, 0.03) 45%, transparent 72%);
+      pointer-events: none;
+    }
+    .phase {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 120px 170px;
+    }
+    .eyebrow {
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 18px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #7fee64;
+      border: 1px solid rgba(127, 238, 100, 0.35);
+      background: rgba(127, 238, 100, 0.08);
+      padding: 10px 20px;
+      border-radius: 999px;
+      margin-bottom: 44px;
+    }
+    .stats-row {
+      display: flex;
+      gap: 44px;
+      align-items: stretch;
+    }
+    .stat-card {
+      width: 560px;
+      background: rgba(14, 18, 14, 0.9);
+      border: 1px solid rgba(227, 229, 225, 0.12);
+      border-radius: 24px;
+      padding: 46px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .stat-num {
+      font-size: 104px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: #e3e5e1;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-num.accent { color: #7fee64; }
+    .stat-label {
+      font-size: 28px;
+      color: #b4bbb1;
+      font-weight: 400;
+    }
+    .stat-sub {
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 17px;
+      color: #6d756c;
+    }
+    .walls-title {
+      font-size: 56px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      margin-bottom: 52px;
+      text-align: center;
+    }
+    .walls-row {
+      display: flex;
+      gap: 28px;
+      width: 100%;
+      max-width: 1620px;
+    }
+    .wall-card {
+      flex: 1;
+      background: rgba(18, 14, 14, 0.92);
+      border: 1px solid rgba(251, 116, 85, 0.28);
+      border-radius: 22px;
+      padding: 38px 34px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .wall-idx {
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 17px;
+      color: #fb7455;
+      letter-spacing: 0.12em;
+    }
+    .wall-head {
+      font-size: 32px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .wall-desc {
+      font-size: 22px;
+      color: #a6ada4;
+      line-height: 1.4;
+    }
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 38px;
+    }
+    .brand-name {
+      font-size: 132px;
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      line-height: 1;
+      color: #e3e5e1;
+    }
+    .brand-sub {
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 24px;
+      letter-spacing: 0.14em;
+      color: #7fee64;
+      text-transform: uppercase;
+      margin-top: 22px;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-01" data-width="1920" data-height="1080">
+    <div class="grid-bg"></div>
+    <div class="glow" id="s1-glow"></div>
+
+    <!-- Beat 1: Stellar 2026 Momentum (0s -> 8.8s) -->
+    <div class="phase" id="s1-beat1">
+      <div class="eyebrow" id="s1-eye">STELLAR · 2026 YEAR IN REVIEW</div>
+      <div class="stats-row">
+        <div class="stat-card" id="s1-stat1">
+          <div class="stat-num" id="s1-num1">$18.5B</div>
+          <div class="stat-label">Monthly payment volume</div>
+          <div class="stat-sub">UP FROM $1.8B IN JANUARY 2026</div>
+        </div>
+        <div class="stat-card" id="s1-stat2">
+          <div class="stat-num accent" id="s1-num2">$5B+</div>
+          <div class="stat-label">Tokenized real-world assets</div>
+          <div class="stat-sub">UP FROM $785M · PROTOCOL 30 "BELL"</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Beat 2: Three Treasury Walls (8.8s -> 18.2s) -->
+    <div class="phase" id="s1-beat2">
+      <div class="walls-title" id="s1-wtitle">Corporate treasuries still hit three walls</div>
+      <div class="walls-row">
+        <div class="wall-card" id="s1-w1">
+          <div class="wall-idx">WALL 01 · RECONCILIATION</div>
+          <div class="wall-head">Dropped deposit memos</div>
+          <div class="wall-desc">Shared G… addresses break automated ledger matching whenever a sender omits a memo.</div>
+        </div>
+        <div class="wall-card" id="s1-w2">
+          <div class="wall-idx">WALL 02 · PRIVACY</div>
+          <div class="wall-head">Public vendor allowlists</div>
+          <div class="wall-desc">On-chain multisig policies expose payroll recipients, vendor lists, and spending caps.</div>
+        </div>
+        <div class="wall-card" id="s1-w3">
+          <div class="wall-idx">WALL 03 · Q-DAY</div>
+          <div class="wall-head">Panicked key migrations</div>
+          <div class="wall-desc">Moving funds to new addresses breaks every customer deposit rail and ERP integration.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Beat 3: Detent Logo Reveal (18.2s -> 21.2s) -->
+    <div class="phase" id="s1-beat3">
+      <div class="brand-lockup">
+        <svg width="184" height="184" viewBox="0 0 256 256" id="s1-mark">
+          <path fill="#e3e5e1" d="M 232 128 A 104 104 0 1 1 128 24 L 128 66 A 62 62 0 1 0 190 128 Z" />
+          <g id="s1-detent-arc">
+            <path fill="#7fee64" d="M 154.9 27.5 A 104 104 0 0 1 228.5 101.1 L 187.9 112.0 A 62 62 0 0 0 144.0 68.1 Z" />
+          </g>
+          <circle id="s1-dot" cx="128" cy="128" r="22" fill="#7fee64" />
+        </svg>
+        <div>
+          <div class="brand-name" id="s1-word">Detent</div>
+          <div class="brand-sub" id="s1-tag">Post-Quantum Treasury · Stellar Protocol 30</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      gsap.set(["#s1-beat2", "#s1-beat3"], { opacity: 0 });
+      gsap.set("#s1-detent-arc", { transformOrigin: "128px 128px", rotation: -42, opacity: 0 });
+      gsap.set("#s1-dot", { transformOrigin: "128px 128px", scale: 0 });
+
+      // Beat 1 immediately legible at frame 0 (thumbnail-ready)
+      tl.fromTo("#s1-eye", { opacity: 1, y: 0 }, { opacity: 1, y: -4, duration: 0.9, ease: "power2.out" }, 0);
+      tl.fromTo("#s1-stat1", { opacity: 1, scale: 0.985 }, { opacity: 1, scale: 1, duration: 0.85, ease: "power4.out" }, 0);
+      tl.fromTo("#s1-stat2", { opacity: 0.25, y: 20, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.65, ease: "power4.out" }, 4.1);
+      tl.fromTo("#s1-glow", { scale: 0.9, opacity: 0.65 }, { scale: 1.15, opacity: 1, duration: 8, ease: "sine.inOut" }, 0);
+
+      // Exit beat 1 -> Beat 2
+      tl.to("#s1-beat1", { opacity: 0, y: -24, duration: 0.4, ease: "power2.in" }, 8.6);
+      tl.fromTo("#s1-beat2", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 8.95);
+      tl.fromTo("#s1-wtitle", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 9.0);
+      tl.fromTo("#s1-w1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 11.4);
+      tl.fromTo("#s1-w2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 12.9);
+      tl.fromTo("#s1-w3", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 14.3);
+
+      // Exit beat 2 -> Detent Lockup Snap
+      tl.to("#s1-beat2", { opacity: 0, scale: 0.97, duration: 0.35, ease: "power2.in" }, 18.4);
+      tl.fromTo("#s1-beat3", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 18.7);
+      tl.fromTo("#s1-mark", { opacity: 0, scale: 0.88 }, { opacity: 1, scale: 1, duration: 0.45, ease: "power4.out" }, 18.75);
+      tl.to("#s1-detent-arc", { opacity: 1, rotation: 0, duration: 0.42, ease: "expo.out" }, 19.0);
+      tl.to("#s1-dot", { scale: 1, duration: 0.32, ease: "back.out(2.2)" }, 19.15);
+      tl.fromTo("#s1-word", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.45, ease: "power4.out" }, 18.95);
+      tl.fromTo("#s1-tag", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 19.35);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["scene-01"] = tl;
+      tl.seek(0);
+    })();
+  </script>
+</template>
