@@ -169,11 +169,8 @@ pnpm build:zk              # Compiles circuits/blind_policy.circom -> apps/web/p
 ├── diagrams/                      # detent-architecture.{mmd,excalidraw,svg,png}
 ├── docs/
 │   ├── brand/                     # Detent vector marks, dark variants, lockup SVG & PNGs
-│   ├── demo/                      # Rendered 1080p demo video (detent-demo.mp4)
-│   ├── designs/                   # Original architecture & design spec
 │   ├── research/                  # Deep primary-source research report (Dec 2026)
-│   ├── screenshots/               # Verified desktop & mobile UI screenshots
-│   └── submission/                # DoraHacks BUIDL copy-paste submission kit
+│   └── screenshots/               # Verified desktop & mobile UI screenshots
 └── scripts/
     ├── deploy-testnet.ts          # Builds, uploads, deploys factory v3 + demo vault, records proofs
     └── verify-testnet.ts          # Permissionless end-to-end live Protocol 25/27/30 Testnet verifier

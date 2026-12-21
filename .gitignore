@@ -12,6 +12,8 @@ test_snapshots/
 *.log
 circuits/build/
 .vercel
-video/detent-demo/.hyperframes/
-video/detent-demo/node_modules/
+video/
+docs/submission/
+docs/superpowers/
+docs/designs/
 docs/demo/*.mp4
